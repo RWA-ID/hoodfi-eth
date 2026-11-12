@@ -1,8 +1,9 @@
-const RECORDS: [string, string][] = [
-  ["addr", "0x4f2c…9ab1"],
-  ["avatar", "ipfs://bafy…"],
-  ["com.twitter", "@cannacatmeme"],
-  ["url", "https://cannacat.fun"],
+/** A record row; `href` makes the value a link out, for the records a visitor can follow. */
+const RECORDS: { key: string; value: string; href?: string }[] = [
+  { key: "addr", value: "0x6981…0CB8" },
+  { key: "avatar", value: "ipfs://Qmaw…" },
+  { key: "com.twitter", value: "@theapehood", href: "https://x.com/theapehood" },
+  { key: "url", value: "https://apehood.wtf", href: "https://apehood.wtf" },
 ];
 
 /**
@@ -13,8 +14,9 @@ const RECORDS: [string, string][] = [
  * minted yet — the section would argue for records by showing none. /search/ is where a
  * real name gets rendered.
  *
- * The name, handle and URL belong to a real project we're showcasing; the address and
- * the `bafy…` avatar record stay abbreviated so they still read as specimens rather
+ * The name, handle and URL belong to a real project we're showcasing — apehood.hoodfi.eth
+ * — and the handle and URL link out to it. The address and the avatar record stay
+ * abbreviated so they still read as specimens rather
  * than as data anyone could try to act on.
  */
 export function IdentityCard() {
@@ -28,8 +30,8 @@ export function IdentityCard() {
       <div className="mt-5 flex items-center gap-[18px]">
         {/* eslint-disable-next-line @next/next/no-img-element -- static export, no optimizer */}
         <img
-          src="/avatars/av-cannacat.jpg"
-          alt=""
+          src="/avatars/av-apehood.jpg"
+          alt="apehood avatar"
           width={96}
           height={96}
           loading="lazy"
@@ -37,25 +39,36 @@ export function IdentityCard() {
         />
         <div className="min-w-0">
           <div className="break-words text-[30px] font-extrabold leading-[1.05] tracking-[-0.035em]">
-            cannacat
+            apehood
             {/* The only break point in the string: at 390px the line has to wrap, and
-                without this it splits mid-word as "cannacat.ho / odfi.eth". Same fix
+                without this it splits mid-word as "apehood.hoo / dfi.eth". Same fix
                 as ProfileCard. */}
             <wbr />
             <span className="text-[var(--faint)]">.hoodfi.eth</span>
           </div>
-          <div className="data mt-2 text-[11.5px] text-[var(--dim)]">0x4f2c…9ab1</div>
+          <div className="data mt-2 text-[11.5px] text-[var(--dim)]">0x6981…0CB8</div>
         </div>
       </div>
 
       <div className="mt-[22px] border-t border-[var(--line)]">
-        {RECORDS.map(([key, value]) => (
+        {RECORDS.map(({ key, value, href }) => (
           <div
             key={key}
             className="data flex justify-between gap-4 border-b border-[var(--line-soft)] py-[11px] text-[12px]"
           >
             <span className="tracking-[0.06em] text-[var(--label)]">{key}</span>
-            <span className="truncate font-medium">{value}</span>
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="truncate font-medium underline decoration-[var(--line)] underline-offset-[3px] transition-colors hover:decoration-[var(--ink)]"
+              >
+                {value}
+              </a>
+            ) : (
+              <span className="truncate font-medium">{value}</span>
+            )}
           </div>
         ))}
       </div>

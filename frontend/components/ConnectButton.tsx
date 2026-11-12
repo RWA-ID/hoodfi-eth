@@ -4,6 +4,8 @@ import { useAppKit, useAppKitAccount } from "@reown/appkit/react";
 import { useState } from "react";
 import { useAccount } from "wagmi";
 import { formatAddress } from "@/lib/format";
+import { usePrimaryName } from "@/lib/usePrimaryName";
+import { NameAvatar } from "./NameAvatar";
 import { AUTH_CONNECTOR_ID, isDeadConnector, resetWalletSession } from "@/lib/session";
 import WalletSheet from "./WalletSheet";
 
@@ -17,6 +19,9 @@ export function ConnectButton() {
   const { address, connector, isConnected } = useAccount();
   const { embeddedWalletInfo } = useAppKitAccount();
   const [sheetOpen, setSheetOpen] = useState(false);
+  // The wallet's primary name and avatar, shown in place of the bare address once they
+  // resolve. Until then — and for a wallet with no primary — the address stays.
+  const primary = usePrimaryName(address);
 
   /**
    * A social or email login is labelled, not addressed.
@@ -92,14 +97,16 @@ export function ConnectButton() {
     return (
       <>
       <button
-        className="data h-9 border border-[color-mix(in_srgb,var(--ink)_35%,transparent)] px-3 text-[12px] font-medium transition-colors hover:bg-[var(--hover-fill)]"
+        className="data flex h-9 max-w-[min(220px,42vw)] items-center gap-2 border border-[color-mix(in_srgb,var(--ink)_35%,transparent)] px-3 text-[12px] font-medium transition-colors hover:bg-[var(--hover-fill)]"
         onClick={onAccount}
         title={
           dead
             ? "Session needs reconnecting — click to reset"
             : isSocial
               ? `Social wallet — ${formatAddress(address)}`
-              : "Account"
+              : primary.name
+                ? `${primary.name} — ${formatAddress(address)}`
+                : "Account"
         }
         type="button"
       >
@@ -113,6 +120,18 @@ export function ConnectButton() {
                 label now, and every other label in that strip is set this way. */}
             <span className="hidden uppercase min-[560px]:inline">View Social Wallet</span>
             <span className="uppercase min-[560px]:hidden">Wallet</span>
+          </>
+        ) : primary.name ? (
+          <>
+            {primary.avatar && (
+              <NameAvatar
+                label={primary.name}
+                avatar={primary.avatar}
+                className="-ml-1 h-6 w-6"
+                textClassName="text-[9px]"
+              />
+            )}
+            <span className="min-w-0 truncate">{primary.name}</span>
           </>
         ) : (
           formatAddress(address)
