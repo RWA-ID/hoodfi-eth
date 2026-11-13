@@ -150,7 +150,7 @@ export function ProfileCard({
         <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-4">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- static export */}
-            <img src="/hoodfi-h.png" alt="" className="h-[18px] w-[18px] object-contain" />
+            <img src="/hoodfi-h.png" alt="" className="h-[18px] w-[18px] rounded-[4px] object-contain" />
             <span className="data text-[10px] uppercase tracking-[0.22em] text-[var(--faint)]">
               HoodFi Names
             </span>

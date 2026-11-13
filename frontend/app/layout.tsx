@@ -32,8 +32,8 @@ export const metadata: Metadata = {
   // dapp browsers (Rabby's included) skip an SVG-only favicon and fall back to a
   // letter tile, so every size is a PNG. The files live in public/, not app/:
   // Next decodes app/icon.* at build time and Turbopack's ICO decoder rejects
-  // the RGB PNGs inside this favicon.ico. The 16–48px favicon is a tighter crop
-  // of the H; at that size the glowing border would be all you saw.
+  // the RGB PNGs inside this favicon.ico. Every size is the HoodFi Names H
+  // (lime on black, flat), from 16px up to 512px.
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },

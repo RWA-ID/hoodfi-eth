@@ -90,7 +90,10 @@ export function Footer() {
             columns stay a readable width once they wrap onto their own row. */}
         <div className="min-w-0 flex-[2_1_280px]">
           {/* eslint-disable-next-line @next/next/no-img-element -- static export, no optimizer */}
-          <img src="/hoodfi-logo.png" alt="HoodFi Names" className="block h-10 w-auto" />
+          <div className="flex items-center gap-3">
+            <img src="/hoodfi-h.png" alt="" width={40} height={40} className="block h-10 w-10 rounded-[10px]" />
+            <span className="text-[22px] font-semibold leading-none tracking-[-0.01em]">HoodFi Names</span>
+          </div>
           <p className="mt-4 max-w-[32ch] text-sm leading-relaxed text-[rgba(241,241,234,0.6)]">
             Lifetime ENS names on Robinhood Chain. Minted once, owned forever.
           </p>

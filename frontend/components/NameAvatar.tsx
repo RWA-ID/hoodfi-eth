@@ -77,12 +77,12 @@ export function NameAvatar({
 
   if (showMark) {
     return (
-      <div className={`${shell} grid place-items-center bg-[var(--paper-alt)]`}>
+      <div className={`${shell} overflow-hidden bg-black`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- static export, no optimizer */}
         <img
           src={FALLBACK_SRC}
           alt=""
-          className="h-1/2 w-1/2 object-contain opacity-40"
+          className="h-full w-full object-cover"
           onError={() => setMarkFailed(true)}
         />
       </div>

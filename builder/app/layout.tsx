@@ -31,6 +31,11 @@ export const metadata: Metadata = {
     image: "/og/default.png",
   }),
   metadataBase: new URL(SITE.url),
+  // HoodFi Names' app icon (the lime H on black), same file as www.hoodfi.name.
+  icons: {
+    icon: [{ url: "/hoodfi-h.png", type: "image/png", sizes: "512x512" }],
+    apple: { url: "/hoodfi-h.png", type: "image/png", sizes: "512x512" },
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

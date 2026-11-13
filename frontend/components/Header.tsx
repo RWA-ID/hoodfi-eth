@@ -117,7 +117,7 @@ export function Header() {
         <div className="shell flex min-h-[68px] items-center justify-between gap-6">
           <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="HoodFi Names — home">
             {/* eslint-disable-next-line @next/next/no-img-element -- static export, no optimizer */}
-            <img src="/hoodfi-h.png" alt="" width={26} height={26} className="block h-[26px] w-[26px]" />
+            <img src="/hoodfi-h.png" alt="" width={26} height={26} className="block h-[26px] w-[26px] rounded-[6px]" />
             <span className="data text-[16px] font-semibold tracking-[0.18em]">HOODFI.NAME</span>
           </Link>
 
