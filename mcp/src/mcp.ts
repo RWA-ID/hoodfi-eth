@@ -56,7 +56,7 @@ const INSTRUCTIONS = [
   '',
   'Everything is on Robinhood Chain except the ENS primary name (hoodfi_build_set_primary_name_tx), which is an Ethereum mainnet transaction paid in mainnet ETH.',
   '',
-  'To send crypto to a hoodfi name, call hoodfi_prepare_send: it reads the address the name holds for that chain and returns the arguments for PayBox request_transfer, which builds and sends the transfer itself (hoodfi_send_transaction is not involved). Show the user the name, the full address and the amount, and send only after they confirm.',
+  'To send crypto, USDG or a Robinhood stock token (TSLA, NVDA, SPY…) to a hoodfi name, call hoodfi_prepare_send (stock tokens and USDG: chain "robinhood" plus `token` as the ticker): it reads the address the name holds for that chain and returns the arguments for PayBox request_transfer, which builds and sends the transfer itself (hoodfi_send_transaction is not involved). Show the user the name, the full address and the amount, and send only after they confirm.',
   '',
   'To send an NFT on Robinhood Chain, call hoodfi_list_nfts with the PayBox wallet: it shows a picker, and pressing Send there posts a message into the chat. Then call hoodfi_build_nft_transfer_tx as that message says, tell the user the resolved recipient address, sign with PayBox request_wallet_sign and broadcast with hoodfi_send_transaction. To buy one, call hoodfi_buy_nft: the user pastes its OpenSea link into the panel, checks the NFT and price, and presses Buy; then follow the message it posts in the same way. Robinhood Chain only, and never build a purchase the user has not confirmed in the panel.',
   '',

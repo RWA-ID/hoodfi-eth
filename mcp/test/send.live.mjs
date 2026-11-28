@@ -33,7 +33,7 @@ const ok = (m) => console.log(`  ok   ${m}`)
 const { tools } = await rpc('tools/list', {})
 const send = tools.find((t) => t.name === 'hoodfi_prepare_send')
 assert.ok(send, 'hoodfi_prepare_send is listed')
-assert.equal(send._meta?.ui?.resourceUri, 'ui://hoodfi/action-card.html')
+assert.equal(send._meta?.ui?.resourceUri, 'ui://hoodfi/action-card-v2.html')
 ok(`listed with the card (${tools.length} tools)`)
 
 const resolved = (await call('hoodfi_resolve_name', { name: 'founder' })).data
@@ -76,5 +76,30 @@ ok('too many decimals and an unknown chain are refused')
 const self = await call('hoodfi_prepare_send', { name: 'founder', chain: 'ethereum', amount: '0.01', from: resolved.addresses.mainnet.toLowerCase() })
 assert.ok(/yourself/.test(self.data.warnings[0] ?? ''), JSON.stringify(self.data.warnings))
 ok('a send to yourself is warned')
+
+// Stock tokens and USDG: same Robinhood Chain record as ETH there, token = the listed contract.
+const tsla = await call('hoodfi_prepare_send', { name: 'founder', chain: 'robinhood', token: 'tsla', amount: '0.5' })
+assert.ok(!tsla.isError, tsla.text)
+assert.deepEqual(tsla.data.paybox_request_transfer, {
+  chain: 'eip155:4663',
+  to: resolved.addresses.robinhoodChain,
+  amount: '500000000000000000',
+  token: '0x322F0929c4625eD5bAd873c95208D54E1c003b2d',
+})
+assert.equal(tsla.data.symbol, 'TSLA')
+assert.ok(tsla.data.card.rows.some(([k, v]) => k === 'Token' && /Tesla/.test(v)))
+ok('0.5 TSLA → Robinhood Chain record, the listed Tesla contract, 18 decimals')
+
+const usdg = await call('hoodfi_prepare_send', { name: 'founder', chain: 'robinhood', token: 'USDG', amount: '2.5' })
+assert.ok(!usdg.isError && usdg.data.paybox_request_transfer.amount === '2500000' && usdg.data.paybox_request_transfer.token === env.USDG_ADDRESS, usdg.text)
+ok('USDG in 6 decimals')
+
+const wrongChain = await call('hoodfi_prepare_send', { name: 'founder', chain: 'ethereum', token: 'TSLA', amount: '1' })
+assert.ok(wrongChain.isError && /Robinhood Chain/.test(wrongChain.text), wrongChain.text)
+const fake = await call('hoodfi_prepare_send', { name: 'founder', chain: 'robinhood', token: '0x000000000000000000000000000000000000dEaD', amount: '1' })
+assert.ok(fake.isError && /not a Robinhood stock token/.test(fake.text), fake.text)
+const typo = await call('hoodfi_prepare_send', { name: 'founder', chain: 'robinhood', token: 'tesla', amount: '1' })
+assert.ok(typo.isError && /TSLA/.test(typo.text), typo.text)
+ok('a token off Ethereum, an unlisted contract and a company name instead of a ticker are refused')
 
 console.log('\nall good')

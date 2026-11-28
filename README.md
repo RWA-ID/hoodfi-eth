@@ -333,7 +333,7 @@ first-party equivalent.
 | `hoodfi_build_nft_transfer_tx` | Send an ERC-721 or ERC-1155 on Robinhood Chain to a 0x address or a hoodfi name; ownership and standard are checked on chain, and a transfer that would revert is refused. |
 | `hoodfi_buy_nft` | A panel where the user pastes an OpenSea link to a Robinhood Chain NFT and sees it with its price |
 | `hoodfi_build_nft_purchase_tx` | Buys that listing through Seaport once confirmed: one item, in ETH. The order is re-checked against the confirmed token and price, then simulated. HoodFi adds no fee |
-| `hoodfi_prepare_send` | Send ETH (Ethereum or Robinhood Chain) or SOL to a name: reads its address from the L2 registry and returns PayBox `request_transfer` arguments; refuses unminted names and missing records, flags a name that changed hands or had its address changed in the last two days. BTC is look-up only |
+| `hoodfi_prepare_send` | Send ETH (Ethereum or Robinhood Chain), SOL, Robinhood stock tokens (`token: "TSLA"`, all 205 on Robinhood's list, pinned to their contracts) or USDG to a name: reads its address from the L2 registry and returns PayBox `request_transfer` arguments; refuses unminted names and missing records, flags a name that changed hands or had its address changed in the last two days. BTC is look-up only |
 | `hoodfi_send_transaction` | Broadcasts a signed transaction from a signing-only wallet (PayBox), only of the kinds above, never an approval. Renders the outcome: a success or congrats screen with the NFT's art, or failed or pending |
 
 **The server holds no keys and signs nothing.** Every write tool returns steps for the

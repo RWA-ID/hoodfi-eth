@@ -68,7 +68,7 @@ const TOOLS = [
   },
   {
     name: "hoodfi_prepare_send",
-    body: "Send ETH or SOL to any hoodfi name, at the address it holds for that chain. Your PayBox wallet makes the transfer; a name that changed hands or had its address changed in the last two days is flagged first.",
+    body: "Send ETH, SOL, USDG or stock tokens like TSLA and NVDA to any hoodfi name, at the address it holds for that chain. A ticker only ever means the contract on Robinhood's own list. Your PayBox wallet makes the transfer; a name that changed hands or had its address changed in the last two days is flagged first.",
   },
   {
     name: "hoodfi_list_nfts",
