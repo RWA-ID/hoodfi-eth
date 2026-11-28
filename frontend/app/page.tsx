@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowNE } from "@/components/ArrowNE";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { MintPanel } from "@/components/MintPanel";
+import { HeroSend } from "@/components/HeroSend";
+import { StockMarquee } from "@/components/StockMarquee";
 import { MintQueryProvider } from "@/components/MintQuery";
 import { StatBar } from "@/components/StatBar";
 import { Ticker } from "@/components/Ticker";
@@ -21,9 +22,9 @@ import { ROBINHOOD_CHAIN_ID } from "@/lib/chains";
 import { ogMetadata } from "@/lib/metadata";
 
 export const metadata: Metadata = ogMetadata({
-  title: "Lifetime names on Robinhood Chain",
+  title: "One name for all your tokens",
   description:
-    "Mint a *.hoodfi.eth name in one transaction from $3. No renewals, no expiry — you own the ERC-721 and every record on it.",
+    "Send and receive stock tokens and crypto at yourname.hoodfi.eth instead of a long 0x address. Pay once from $3, no renewals.",
   path: "/",
   image: "/og/default.png",
 });
@@ -90,41 +91,58 @@ export default function Home() {
       <Header />
       <MintQueryProvider>
         <main id="top">
-          {/* ── Hero. The only lime field above the fold: the page opens on the
-              product's one colour, and the mint card is the one dark object in it. */}
+          {/* ── Hero. The only lime field above the fold, with one dark object in it:
+              the send-to-a-name panel, which also checks and mints. */}
           <section className="on-lime border-b border-[var(--ink)]">
-            <div className="shell grid items-start gap-14 pb-[68px] pt-[clamp(48px,6vw,76px)] [grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))]">
+            <div className="shell grid items-center gap-14 pb-[72px] pt-[clamp(48px,5vw,64px)] min-[1100px]:[grid-template-columns:minmax(0,1fr)_minmax(0,620px)]">
               {/* The size container the hero headline is measured against. It has to
                   be this element rather than the <h1>: `cqi` resolves against the
                   nearest container *ancestor*, so the box being sized can't be the
                   one that establishes it. */}
-              <div className="[container-type:inline-size]">
-                <div className="eyebrow">
-                  ENS names · Robinhood Chain · id {ROBINHOOD_CHAIN_ID}
+              <div className="flex flex-col [container-type:inline-size]">
+                {/* "Live on" is load-bearing: the logo alone reads as a Robinhood product. */}
+                <div className="mb-[26px] flex items-center gap-3">
+                  <span className="data text-[13px] font-medium uppercase" style={{ letterSpacing: "0.22em" }}>
+                    Live on
+                  </span>
+                  <img
+                    src="/robinhood/robinhood-chain-logo-black.png"
+                    alt="Robinhood Chain"
+                    width={198}
+                    height={26}
+                    className="h-[26px] w-auto"
+                  />
                 </div>
-                {/* An explicit <br>, not natural wrapping: the prod minifier eats the
-                    space around a line break and the two words fuse. */}
-                <h1 className="h-hero mt-[22px]">
-                  Your name
-                  <br />
-                  forever
+                <div className="data flex items-center gap-2.5 text-[13px] uppercase" style={{ letterSpacing: "0.22em" }}>
+                  <span className="h-2 w-2 rounded-full bg-[var(--ink)]" aria-hidden />
+                  Stocks · Crypto · One name
+                </div>
+                {/* Separate block spans, not natural wrapping: the prod minifier eats the
+                    space around a line break and the words fuse. */}
+                <h1 className="h-hero-send mt-[22px]">
+                  <span>One name</span>
+                  <span>for all your</span>
+                  <span className="h-hero-send-mark">tokens</span>
                 </h1>
                 <p className="mt-[30px] max-w-[40ch] text-[19px] font-medium leading-[1.5] text-pretty">
-                  Mint a lifetime <span className="data text-[17px]">*.hoodfi.eth</span>{" "}
-                  name on Robinhood Chain. One transaction from $3 — no renewals, no
-                  expiry, no landlord.
+                  Send and receive TSLA, NVDA or ETH at{" "}
+                  <span className="data text-[17px] font-semibold">mike.hoodfi.eth</span> instead
+                  of a long 0x address. Pay once from $3, yours for life.
                 </p>
                 <div className="mt-[34px] flex flex-wrap gap-2.5">
-                  <Link href="/mint/" className="btn btn-ink">
-                    Mint a name <ArrowNE />
+                  <Link href="/mint/" className="btn btn-ink btn-xl">
+                    Get your name <ArrowNE />
                   </Link>
-                  <Link href="/how-it-works/" className="btn btn-ghost">
+                  <Link href="/how-it-works/" className="btn btn-ghost btn-xl">
                     How it works
                   </Link>
                 </div>
+                <p className="data mt-5 text-[11.5px] uppercase text-[var(--dim)]" style={{ letterSpacing: "0.14em" }}>
+                  Works in MetaMask, Trust Wallet, Rabby and most major wallets
+                </p>
               </div>
 
-              <MintPanel handoffOnConnect />
+              <HeroSend />
             </div>
           </section>
 
@@ -188,9 +206,11 @@ export default function Home() {
               <h2 className="h-section m-0">Works where you already are.</h2>
               <p className="lede m-0 mb-2.5 max-w-[44ch]">
                 Names resolve from Ethereum mainnet through the ENS Universal Resolver,
-                so anything that speaks ENS finds yours — no plugin, no allowlist.
+                so anything that speaks ENS finds yours — no plugin, no allowlist. Stock
+                tokens go to the same Robinhood Chain address as your ETH.
               </p>
             </div>
+            <StockMarquee />
             <ResolutionGrids />
             <p className="data mt-5 max-w-[88ch] text-[11.5px] leading-[1.7] text-[var(--faint)]">
               One address record covers Ethereum and every EVM chain. Bitcoin, Solana and XRP are

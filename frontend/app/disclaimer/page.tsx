@@ -47,6 +47,16 @@ export default function DisclaimerPage() {
               Google LLC. HoodFi.eth is also not affiliated with ENS Labs, the ENS DAO,
               or the Ethereum Foundation.
             </>,
+            <>
+              The Robinhood Chain logo is shown only to identify the network names are
+              issued on. Stock tokens are issued by Robinhood, not by HoodFi: company
+              names, tickers and logos shown on this site (for example Tesla, NVIDIA or
+              Apple) belong to their owners, appear only to identify the tokens that
+              can be sent to a name, and imply no affiliation or endorsement. Company
+              logos are supplied by Brandfetch. The animated panel on the home page is
+              an illustration: its amounts and prices are not quotes, and nothing on
+              this site is investment advice or an offer to buy or sell a security.
+            </>,
           ],
         },
         {
