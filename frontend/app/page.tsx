@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowNE } from "@/components/ArrowNE";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { HeroSend } from "@/components/HeroSend";
+import { MintPanel } from "@/components/MintPanel";
 import { StockMarquee } from "@/components/StockMarquee";
 import { MintQueryProvider } from "@/components/MintQuery";
 import { StatBar } from "@/components/StatBar";
@@ -92,7 +92,7 @@ export default function Home() {
       <MintQueryProvider>
         <main id="top">
           {/* ── Hero. The only lime field above the fold, with one dark object in it:
-              the send-to-a-name panel, which also checks and mints. */}
+              the mint card. */}
           <section className="on-lime border-b border-[var(--ink)]">
             <div className="shell grid items-center gap-14 pb-[72px] pt-[clamp(48px,5vw,64px)] min-[1100px]:[grid-template-columns:minmax(0,1fr)_minmax(0,620px)]">
               {/* The size container the hero headline is measured against. It has to
@@ -142,7 +142,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <HeroSend />
+              <MintPanel handoffOnConnect />
             </div>
           </section>
 
