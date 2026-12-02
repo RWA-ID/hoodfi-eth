@@ -2,6 +2,8 @@
 
 # hoodfi.eth — lifetime names on Robinhood Chain
 
+[![HEY Research Lab: researched builder](https://heyresearch.xyz/api/badge/rwa-id-hoodfi-eth?theme=dark)](https://heyresearch.xyz/project/rwa-id-hoodfi-eth)
+
 **hoodfi.eth** is an ENS subname service on **Robinhood Chain** (chain id **4663**,
 an Arbitrum-technology Ethereum L2, mainnet since July 2026). Names of every length
 mint publicly, in one transaction, from $3.
