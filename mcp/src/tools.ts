@@ -40,6 +40,7 @@ import {
 import {
   AGENT_TOOLS,
   buildCreateSubnamesTx,
+  buildSetPayeeTx,
   buildSetPrimaryNameTx,
   buildSetTextTx,
   buildTransferTx,
@@ -102,6 +103,7 @@ const CARD_TOOLS = new Set([
   'hoodfi_build_set_contenthash_tx',
   'hoodfi_build_set_address_tx',
   'hoodfi_build_set_text_tx',
+  'hoodfi_build_set_payee_tx',
   'hoodfi_build_create_subnames_tx',
   'hoodfi_build_transfer_tx',
   'hoodfi_build_set_primary_name_tx',
@@ -1184,6 +1186,9 @@ export async function callTool(
         break
       case 'hoodfi_build_set_text_tx':
         result = await buildSetTextTx(args, env)
+        break
+      case 'hoodfi_build_set_payee_tx':
+        result = await buildSetPayeeTx(args, env)
         break
       case 'hoodfi_build_create_subnames_tx':
         result = await buildCreateSubnamesTx(args, env)

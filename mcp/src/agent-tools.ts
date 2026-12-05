@@ -41,6 +41,7 @@ import { ToolError } from './errors'
 import { MAX_LABEL_LENGTH, PARENT, checkHoodfiName, checkLabel } from './labels'
 import { describeNftTx, isOwnNftTransfer, isSeaportEthFill } from './nft-relay'
 import { isListableName, splitListable } from './owned-names'
+import { ORIGINS_KEY, PAYTO_KEY, httpsOrigin, planPayee } from './payee'
 
 /**
  * The tools an agent needs after registration: what a wallet holds, profile records,
@@ -224,6 +225,27 @@ export const AGENT_TOOLS = [
     },
   },
   {
+    name: 'hoodfi_build_set_payee_tx',
+    title: 'Make a name a verified x402 payee',
+    description:
+      'Build the transaction that sets a name\'s x402 payee records, so payers and marketplaces (x402Fi\'s "Verified payee" badge, @x402identity/payee) can check that a 402 naming it really comes from your server and pays your wallet. Adds your https origins to org.x402.origins, MERGED with what is already there, never replaced. payTo is authorized through the name\'s Robinhood Chain address record: set to payTo if empty; if it points at another wallet it is left alone and payTo is added to org.x402.payto (eip155:4663:<payTo>) instead. One signature, Robinhood Chain gas. Works at any depth. Only the name\'s owner can sign. For profile records (website, X handle, avatar…) use hoodfi_build_set_text_tx.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'gm, gm.hoodfi.eth, or a subname like api.gm.hoodfi.eth' },
+        address: { type: 'string', description: 'The owner wallet that will sign.' },
+        origins: {
+          type: 'array',
+          description: 'The https origins your x402 endpoints are served from, e.g. ["https://api.example.com"]. A path is ignored. Up to 10.',
+          items: { type: 'string' },
+        },
+        payTo: { type: 'string', description: 'The wallet your 402s ask to be paid to on Robinhood Chain (0x…).' },
+      },
+      required: ['name', 'address', 'origins', 'payTo'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'hoodfi_build_create_subnames_tx',
     title: 'Create subnames under a name you own',
     description:
@@ -384,6 +406,96 @@ export async function buildSetTextTx(args: Record<string, unknown>, env: Env) {
       action: 'records',
       name,
       rows: entries.map(([k, v]) => [k, (v as string) ? (v as string).slice(0, 60) : 'cleared'] as [string, string]),
+    }
+  )
+}
+
+/* ------------------------------------------------------------- x402 payee */
+
+export async function buildSetPayeeTx(args: Record<string, unknown>, env: Env) {
+  const { name } = requireName(args.name)
+  const address = requireAddress(args.address)
+  const payTo = requireAddress(args.payTo, 'payTo')
+  if (!Array.isArray(args.origins) || args.origins.length === 0)
+    throw new ToolError('`origins` must be a non-empty array of https URLs.')
+  if (args.origins.length > 10) throw new ToolError('At most 10 origins.')
+  const origins = args.origins.map((o, i) => {
+    const origin = typeof o === 'string' ? httpsOrigin(o) : null
+    if (!origin) throw new ToolError(`origins[${i}] must be an https URL, like https://api.example.com.`)
+    return origin
+  })
+
+  const client = robinhoodClient(env)
+  const registry = envVar('L2_REGISTRY_ADDRESS', env)
+  const node = await requireOwner(client, registry, name, address)
+
+  let current
+  try {
+    const [o, p, a] = await client.multicall({
+      contracts: [
+        { address: registry, abi: registryAbi, functionName: 'text', args: [node, ORIGINS_KEY] },
+        { address: registry, abi: registryAbi, functionName: 'text', args: [node, PAYTO_KEY] },
+        { address: registry, abi: registryAbi, functionName: 'addr', args: [node, ROBINHOOD_COIN_TYPE] },
+      ],
+      allowFailure: false,
+      batchSize: 0,
+    })
+    const raw = a as Hex
+    current = {
+      origins: o as string,
+      payto: p as string,
+      addr: raw && raw.length === 42 && !/^0x0{40}$/.test(raw) ? getAddress(raw) : null,
+    }
+  } catch {
+    // Never plan a merge from records we failed to read: it would erase them.
+    throw new ToolError(UNREADABLE)
+  }
+
+  const plan = planPayee(current, { origins, payTo })
+  if (!plan.addedOrigins.length && !plan.addedPayto && !plan.setAddr)
+    throw new ToolError(`${name} is already set up for ${origins.join(', ')} paying ${payTo}. Nothing to sign.`)
+
+  const calls: Hex[] = []
+  if (plan.addedOrigins.length)
+    calls.push(encodeFunctionData({ abi: registryAbi, functionName: 'setText', args: [node, ORIGINS_KEY, plan.origins] }))
+  if (plan.addedPayto)
+    calls.push(encodeFunctionData({ abi: registryAbi, functionName: 'setText', args: [node, PAYTO_KEY, plan.payto] }))
+  if (plan.setAddr)
+    calls.push(encodeFunctionData({ abi: registryAbi, functionName: 'setAddr', args: [node, ROBINHOOD_COIN_TYPE, payTo] }))
+  const data =
+    calls.length === 1
+      ? (calls[0] as Hex)
+      : encodeFunctionData({ abi: registryAbi, functionName: 'multicall', args: [calls] })
+
+  const warnings = plan.addrOther
+    ? [
+        `${name} resolves to ${plan.addrOther} on Robinhood Chain, not ${payTo}. That is left as is, so plain payments to the name still go to ${plan.addrOther}; ${payTo} is authorized for x402 through ${PAYTO_KEY}. To move it, use hoodfi_build_set_address_tx.`,
+      ]
+    : []
+
+  return finish(
+    env,
+    address,
+    {
+      name,
+      owner: address,
+      records: {
+        [ORIGINS_KEY]: plan.origins,
+        [PAYTO_KEY]: plan.payto,
+        robinhoodAddress: plan.setAddr ? payTo : (plan.addrOther ?? payTo),
+      },
+      steps: [{ description: `Set the x402 payee records on ${name}`, to: registry, data, value: '0x0', chainId: ROBINHOOD_CHAIN_ID }],
+      warnings,
+      note: `Once mined (and wallet caches expire, a few minutes), a 402 served from ${origins.join(' or ')} that names ${name} in extensions["payee-name"] and pays ${payTo} checks out. On x402Fi, attach ${name} to the listing (dashboard, or PATCH /api/listings/{id} {"identityName": "${name}"}) from the wallet that holds the name.`,
+    },
+    {
+      action: 'records',
+      name,
+      rows: [
+        ...origins.map((o) => ['Origin', o] as [string, string]),
+        ['Pays', `${payTo.slice(0, 6)}…${payTo.slice(-4)}`],
+      ],
+      warnings,
     }
   )
 }

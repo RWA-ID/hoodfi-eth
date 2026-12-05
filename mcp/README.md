@@ -48,6 +48,7 @@ Sending and buying NFTs needs the `OPENSEA_API_KEY` secret (`wrangler secret put
 | `hoodfi_build_set_address_tx` | Unsigned calldata to set the name's Ethereum, Bitcoin, Solana and XRP Ledger addresses |
 | `hoodfi_list_names` | Every name a wallet holds, subnames included, and which one it goes by |
 | `hoodfi_build_set_text_tx` | Profile records (avatar, description, url, X, GitHub, Discord, Telegram, email), batched, any depth |
+| `hoodfi_build_set_payee_tx` | x402 payee records (`org.x402.origins`, `org.x402.payto`, Robinhood address) merged, never overwritten, so a 402 naming the name verifies (x402Fi "Verified payee", `@x402identity/payee`); any depth |
 | `hoodfi_build_create_subnames_tx` | Up to 20 subnames under a name you own, kept or gifted, in one `registry.multicall` |
 | `hoodfi_build_transfer_tx` | Moves a name to another wallet; warns it is irreversible and that the address records stay behind |
 | `hoodfi_build_set_primary_name_tx` | The **mainnet** `ReverseRegistrar.setName` that makes the name the wallet's ENS primary |
