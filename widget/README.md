@@ -63,6 +63,22 @@ cannot leak into it and its styles cannot leak out.
 | `data-target`  | the script's parent             | CSS selector to mount into                     |
 | `data-fonts`   | `true`                          | `false` skips the Google Fonts import          |
 | `data-url`     | `https://www.hoodfi.name/mint/` | Override the origin                            |
+| `data-verify`  | `false`                         | `true` adds step 2: buyers prove a human holds the name (see below) |
+
+### Allowlist humans, not bots: `verify`
+
+Running a mint or a whitelist? Add `data-verify="true"` (or `verify: true` in `mount`). The card tells buyers about step 2 before they pay, then sends them to verify once the name is theirs:
+
+- **Link mode**: the mint page's success screen leads with **Prove you're human**.
+- **Headless mode**: after `onSubmit` resolves, or once you pass `claimed`, the card shows a **Prove you're human** button that opens `hoodfi.name/manage/?name=<name>&verify=1`.
+
+Verifying is a passport scan in the [Self](https://self.xyz) app (a zero-knowledge proof: no personal data leaves the phone), then one transaction that links the proof to the name. Then build your allowlist with [`@hoodfi/humans`](https://www.npmjs.com/package/@hoodfi/humans), one spot per person:
+
+```sh
+npx @hoodfi/humans export signups.csv --partner 0xYourPartnerAddress
+```
+
+You earn on every name sold through the card, verified or not.
 
 ### Accent colours
 

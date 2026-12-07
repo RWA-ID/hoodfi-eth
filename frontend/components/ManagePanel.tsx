@@ -219,9 +219,12 @@ function useContenthashRecord(node: `0x${string}` | undefined) {
 function NameEditor({
   name,
   onSaved,
+  verify = false,
 }: {
   name: OwnedName;
   onSaved: () => void;
+  /** Open the proof-of-human card and scroll to it (`?verify=1`). */
+  verify?: boolean;
 }) {
   const { address, chainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
@@ -876,7 +879,7 @@ function NameEditor({
           most of the page. Nothing here is picked up by "Save changes"; each carries
           its own confirmation. */}
       <PrimaryName name={name} l1={l1} />
-      <HumanSection name={name} />
+      <HumanSection name={name} autoOpen={verify} />
       <SubnameSection name={name} onChanged={onSaved} />
     </div>
   );
@@ -1175,6 +1178,17 @@ export function ManagePanel() {
   const { names, loading, error, reload } = useMyNames(address);
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
 
+  // `?name=joe.hoodfi.eth&verify=1`: the hand-off from the mint success card and the
+  // partner widget. Read after mount (static export: never touch location during render).
+  const [requested, setRequested] = useState<{ name: string; verify: boolean } | null>(null);
+  const [requestDone, setRequestDone] = useState(false);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const n = p.get("name")?.trim().toLowerCase();
+    if (n) setRequested({ name: n.endsWith(".hoodfi.eth") ? n : `${n}.hoodfi.eth`, verify: p.get("verify") === "1" });
+  }, []);
+  const requestedName = requested ? names.find((n) => n.name === requested.name) : undefined;
+
   // Keep the selection pointing at a name that still exists — the list reloads after
   // every save, and a name that was transferred away must not leave a dead editor.
   useEffect(() => {
@@ -1182,10 +1196,15 @@ export function ManagePanel() {
       setSelectedNode(null);
       return;
     }
+    if (requestedName && !requestDone) {
+      setSelectedNode(requestedName.node);
+      setRequestDone(true);
+      return;
+    }
     if (!selectedNode || !names.some((n) => n.node === selectedNode)) {
       setSelectedNode(names[0].node);
     }
-  }, [names, selectedNode]);
+  }, [names, selectedNode, requestedName, requestDone]);
 
   if (!isConnected) {
     return (
@@ -1248,9 +1267,23 @@ export function ManagePanel() {
   }
 
   const selected = names.find((n) => n.node === selectedNode) ?? names[0];
+  // A name asked for in the URL that this wallet doesn't list (yet): a mint seconds ago
+  // can be a block or two from showing up, or the wrong wallet is connected.
+  const requestMissing = requested && !requestedName && !loading;
 
   return (
     <div className="flex flex-col gap-6">
+      {requestMissing && (
+        <div className="data border border-[var(--line-card)] bg-[var(--paper-alt)] px-5 py-4 text-xs leading-relaxed text-[var(--dim)]">
+          {requested.name} isn&apos;t in this wallet{" "}
+          {requested.verify ? "yet, so it can't be verified from here" : "yet"}. If you just minted it, give it
+          a minute and{" "}
+          <button type="button" className="link" onClick={reload}>
+            reload
+          </button>
+          ; otherwise connect the wallet that holds it.
+        </div>
+      )}
       {/* Every name visible at once. Stacking full editors meant a second name sat
           below the fold, so a wallet holding several looked like it held one. */}
       {names.length > 1 && (
@@ -1264,7 +1297,12 @@ export function ManagePanel() {
       {selected && (
         // Keyed on the node so switching names remounts the editor — otherwise the
         // draft state and dirty set would carry over onto the next name's records.
-        <NameEditor key={selected.node} name={selected} onSaved={reload} />
+        <NameEditor
+          key={selected.node}
+          name={selected}
+          onSaved={reload}
+          verify={Boolean(requested?.verify && requestedName?.node === selected.node)}
+        />
       )}
     </div>
   );

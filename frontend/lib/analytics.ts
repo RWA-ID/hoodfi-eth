@@ -33,6 +33,7 @@ export type TrackEvent =
   | "name_transferred"
   | "primary_name_set"
   /* Proof of human (Self). No identifiers: the agent id and nullifier never leave the page. */
+  | "human_verify_opened"
   | "human_verify_started"
   | "human_verify_completed"
   | "human_linked"

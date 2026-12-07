@@ -99,6 +99,12 @@ export function MintPanel({
   // Snapshot at submit time so the success card can't drift if the field is edited
   // while the transaction confirms.
   const [minted, setMinted] = useState<string | null>(null);
+  // `?verify=1`: a partner (the widget's `verify` option) asks buyers to prove they're
+  // human next. Read after mount: this page is a static export.
+  const [verifyAsked, setVerifyAsked] = useState(false);
+  useEffect(() => {
+    setVerifyAsked(new URLSearchParams(window.location.search).get("verify") === "1");
+  }, []);
   // Chain-switch and submission failures, which no hook reports for us.
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -682,18 +688,42 @@ export function MintPanel({
           and your links next, or give it a website.
         </p>
 
+        {verifyAsked && (
+          <p className="mt-4 max-w-[42ch] text-sm leading-relaxed text-[var(--fg)]">
+            <b>Next: prove a human holds it.</b> The project that sent you here allowlists
+            names a real person has verified. Your passport stays on your phone.
+          </p>
+        )}
+
         <div className="mt-6 flex flex-col gap-2.5">
+          {verifyAsked && (
+            <Link
+              href={`/manage/?name=${encodeURIComponent(minted)}.hoodfi.eth&verify=1`}
+              className="btn btn-lime btn-lg w-full"
+              onClick={() => track("human_verify_opened", { from: "mint_success" })}
+            >
+              Prove you&apos;re human
+            </Link>
+          )}
           <ShareOnX
             text={`I just minted ${minted}.hoodfi.eth on Robinhood Chain.\n\nLifetime ENS name, one transaction, no renewals ever. Get yours:`}
             url={nameShareUrl(minted)}
-            className="btn btn-lime btn-lg w-full"
+            className={verifyAsked ? "btn btn-ghost w-full" : "btn btn-lime btn-lg w-full"}
             eventLabel="mint_success"
           >
             Share on X
           </ShareOnX>
-          <Link href="/manage/" className="btn btn-ghost w-full">
+          <Link href={`/manage/?name=${encodeURIComponent(minted)}.hoodfi.eth`} className="btn btn-ghost w-full">
             Set up your name
           </Link>
+          {!verifyAsked && (
+            <Link
+              href={`/manage/?name=${encodeURIComponent(minted)}.hoodfi.eth&verify=1`}
+              className="btn btn-ghost w-full"
+            >
+              Prove a human holds it
+            </Link>
+          )}
           {/* The one moment an owner is guaranteed to be looking for a next step, and
               until now the builder was reachable from nowhere on this site at all. Not
               a Link: it's a separate deployment on its own origin, and this export also

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount, useSwitchChain, useWaitForTransactionReceipt } from "wagmi";
 import type { HumanProof, SelfNetwork } from "@hoodfi/sdk";
 import { useWriteContractCompat } from "@/lib/useWriteContractCompat";
@@ -66,14 +66,21 @@ function SelfLogo({ size = 18, reverse = false }: { size?: number; reverse?: boo
  * `?self=testnet` switches to Self's testnet (mock passports), read after mount because
  * this page is a static export.
  */
-export function HumanSection({ name }: { name: OwnedName }) {
+export function HumanSection({ name, autoOpen = false }: { name: OwnedName; autoOpen?: boolean }) {
   const { address, chainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
   const { writeContractAsync, data: txHash, isPending, error } = useWriteContractCompat();
   const receipt = useWaitForTransactionReceipt({ hash: txHash, chainId: robinhoodChain.id });
 
   const [network, setNetwork] = useState<SelfNetwork>("celo");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Arriving with ?verify=1 (mint success card, partner widget): this card is why they came.
+  useEffect(() => {
+    if (!autoOpen) return;
+    const t = setTimeout(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    return () => clearTimeout(t);
+  }, [autoOpen]);
   const [check, setCheck] = useState<Check>({ status: "checking" });
   const [session, setSession] = useState<SelfSession | null>(null);
   const [stage, setStage] = useState<string | null>(null);
@@ -222,7 +229,7 @@ export function HumanSection({ name }: { name: OwnedName }) {
   // Collapsed: one quiet strip, like the other name-level actions on this page.
   if (!open && !session && !newAgent) {
     return (
-      <div className="shadow-card flex flex-col items-start justify-between gap-4 border border-[var(--line-card)] bg-[var(--paper)] px-5 py-[18px] sm:flex-row sm:items-center sm:gap-5">
+      <div ref={cardRef} className="shadow-card flex flex-col items-start justify-between gap-4 border border-[var(--line-card)] bg-[var(--paper)] px-5 py-[18px] sm:flex-row sm:items-center sm:gap-5">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em]">
             <SelfLogo />
@@ -403,7 +410,7 @@ export function HumanSection({ name }: { name: OwnedName }) {
   }
 
   return (
-    <div className="shadow-card border border-[var(--line-card)] bg-[var(--paper)]">
+    <div ref={cardRef} className="shadow-card border border-[var(--line-card)] bg-[var(--paper)]">
       <div className="flex items-center justify-between gap-3 px-4 pt-5 sm:px-5">
         <h4 className="h-sub flex items-center gap-2">
           <SelfLogo size={20} />

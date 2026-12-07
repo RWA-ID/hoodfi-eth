@@ -5,6 +5,8 @@
   // Trailing slash is required, not cosmetic: the site is a static export with
   // `trailingSlash: true`, and a path without it 404s on an IPFS gateway.
   var BASE_URL = "https://www.hoodfi.name/mint/";
+  // Where a holder proves a human holds the name (Self passport check + one link transaction).
+  var MANAGE_URL = "https://www.hoodfi.name/manage/";
   var FONTS_HREF =
     "https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap";
 
@@ -157,7 +159,18 @@
       // footer
       ".foot{display:flex;align-items:center;gap:9px;margin-top:clamp(12px,3cqi,18px);" +
       "font-size:clamp(10px,2.2cqi,13px);letter-spacing:.18em;text-transform:uppercase;color:" + mute + "}" +
-      ".sq{width:9px;height:9px;background:" + accentFill + "}"
+      ".sq{width:9px;height:9px;background:" + accentFill + "}" +
+      // verify step
+      ".vnote{display:flex;gap:9px;align-items:baseline;margin-top:clamp(10px,2.6cqi,16px);" +
+      "font-size:clamp(10px,2.4cqi,14px);line-height:1.5;color:" + mute + "}" +
+      ".vnote b{color:" + fg + ";font-weight:500}" +
+      ".vstep{font-size:clamp(9px,2cqi,12px);letter-spacing:.14em;white-space:nowrap;color:" + accentText + "}" +
+      ".vlink{display:none;align-items:center;justify-content:center;gap:10px;width:100%;" +
+      "margin-top:clamp(10px,2.6cqi,16px);padding:clamp(12px,3cqi,20px);text-decoration:none;" +
+      "font-family:inherit;font-weight:700;font-size:clamp(13px,3cqi,19px);color:" + fg + ";" +
+      "border:1px solid " + fg + "}" +
+      ".vlink[data-show]{display:flex}" +
+      ".vlink:hover{background:" + fg + ";color:" + bg + "}"
     );
   }
 
@@ -181,7 +194,15 @@
     var qs = "?partner=" + encodeURIComponent(o.partner);
     if (label) qs += "&label=" + encodeURIComponent(label);
     if (pay) qs += "&pay=" + pay;
+    // Ask the mint page to lead its success card with the proof-of-human step.
+    if (o.verify) qs += "&verify=1";
     return url + qs;
+  }
+
+  function verifyUrl(o, label) {
+    var base = o.url ? o.url.replace(/\/mint\/?$/, "/manage/").replace(/\/?$/, "/") : MANAGE_URL;
+    if (!/\/manage\/$/.test(base)) base = MANAGE_URL;
+    return base + "?name=" + encodeURIComponent(label + ".hoodfi.eth") + "&verify=1";
   }
 
   function render(host, o) {
@@ -221,6 +242,11 @@
         '<span class="method" aria-current="true">Pay in USDG</span>' +
       "</div>" +
       '<a class="cta" target="_blank" rel="noopener"><span></span>' + ARROW + "</a>" +
+      (o.verify
+        ? '<a class="vlink" target="_blank" rel="noopener">Prove you\u2019re human' + ARROW + "</a>" +
+          '<p class="vnote mono"><span class="vstep">STEP 2</span><span><b>Prove a human holds it.</b> ' +
+          "This project allowlists names verified with a passport in the Self app. Nothing personal is shared.</span></p>"
+        : "") +
       '<div class="foot mono"><span class="sq"></span>Robinhood Chain</div>';
 
     root.replaceChildren(style, wrap);
@@ -230,7 +256,15 @@
     var price = wrap.querySelector(".price");
     var cta = wrap.querySelector(".cta");
     var ctaText = cta.querySelector("span");
+    var vlink = wrap.querySelector(".vlink");
     var pay = o.pay;
+
+    /** After a sale the widget saw (headless) or the host confirmed (`claimed`): step 2. */
+    function showVerify(label) {
+      if (!vlink || !label) return;
+      vlink.href = verifyUrl(o, label);
+      vlink.setAttribute("data-show", "");
+    }
 
     // The partner sets their own price, so it is passed in rather than read from chain —
     // a partner origin cannot reach the L2 RPC today (the chain's own endpoint sends a
@@ -334,6 +368,7 @@
         ctaText.textContent = o.claimed + ".hoodfi.eth is yours";
         cta.setAttribute("aria-disabled", "true");
         showPrice(false);
+        showVerify(o.claimed);
         return;
       }
 
@@ -397,6 +432,7 @@
             cta.setAttribute("aria-disabled", "true");
             ctaText.textContent = label + ".hoodfi.eth is yours";
             setMsg("registered \u00b7 " + label + ".hoodfi.eth", "ok");
+            showVerify(label);
           },
           function (err) {
             busy = false;
@@ -470,6 +506,8 @@
       label: o.label || "",
       text: o.text || "",
       eyebrow: o.eyebrow || "Check a name",
+      // Proof-of-human step: buyers are sent on to verify with Self after registering.
+      verify: o.verify === true || o.verify === "true" || o.verify === "",
       pay: o.pay === "eth" ? "eth" : "usdg",
       url: o.url,
       width: o.width,
@@ -521,7 +559,7 @@
     };
   }
 
-  window.HoodFiWidget = { mount: mount, version: "0.3.3" };
+  window.HoodFiWidget = { mount: mount, version: "0.4.0" };
 
   // auto-init: <script src="…" data-partner="0x…" data-accent="#ff6a00"></script>
   var script = document.currentScript;
@@ -532,6 +570,7 @@
       accent: attr("accent"), price: attr("price"), label: attr("label"),
       text: attr("text"), eyebrow: attr("eyebrow"), pay: attr("pay"),
       url: attr("url"), width: attr("width"), height: attr("height"), fonts: attr("fonts"),
+      verify: attr("verify"),
     };
     var target = attr("target");
     var place = function () {
