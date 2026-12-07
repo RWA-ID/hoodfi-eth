@@ -41,9 +41,18 @@ function fmtDate(unix: bigint | null): string | null {
   });
 }
 
-function SelfLogo({ size = 18 }: { size?: number }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/brands/self-logomark.svg" alt="" width={size} height={size} className="flex-none" />;
+/** Self's logomark: black on paper, the white "reverse" variant on an ink button. */
+function SelfLogo({ size = 18, reverse = false }: { size?: number; reverse?: boolean }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={reverse ? "/brands/self-logomark-reverse.svg" : "/brands/self-logomark.svg"}
+      alt=""
+      width={size}
+      height={size}
+      className="flex-none"
+    />
+  );
 }
 
 /**
@@ -105,7 +114,13 @@ export function HumanSection({ name }: { name: OwnedName }) {
     let live = true;
     let token = session.sessionToken;
     let timer: ReturnType<typeof setTimeout>;
+    const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : NaN;
     const tick = async () => {
+      if (Number.isFinite(expiresAt) && Date.now() > expiresAt) {
+        setActionError("The QR code expired before the Self app finished. Start again for a new one.");
+        setSession(null);
+        return;
+      }
       try {
         const s = await selfRegistrationStatus(token);
         if (!live) return;
@@ -332,8 +347,18 @@ export function HumanSection({ name }: { name: OwnedName }) {
             .
           </p>
           <StoreLinks />
+          <p className="text-xs leading-relaxed text-[var(--dim)]">
+            <b>First time using Self?</b> The app registers your passport first. When it says your
+            document is verified, scan this QR code again to send the proof.
+          </p>
           <p className="data text-[11px] text-[var(--dim)]">
             {!stage || stage === "qr-ready" ? "WAITING FOR THE SELF APP…" : stage.toUpperCase()}
+            {session.expiresAt && Number.isFinite(Date.parse(session.expiresAt)) && (
+              <>
+                {" "}· QR VALID UNTIL{" "}
+                {new Date(session.expiresAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+              </>
+            )}
           </p>
           <button type="button" className="link self-start text-xs" onClick={() => setSession(null)}>
             Cancel
@@ -370,7 +395,7 @@ export function HumanSection({ name }: { name: OwnedName }) {
         </ol>
         <StoreLinks />
         <button type="button" className="btn btn-ink flex items-center gap-2 self-start" disabled={busy} onClick={() => void start()}>
-          <SelfLogo size={16} />
+          <SelfLogo size={16} reverse />
           Verify with Self
         </button>
       </>
@@ -416,14 +441,48 @@ export function HumanSection({ name }: { name: OwnedName }) {
   );
 }
 
-function StoreLinks() {
+function AppleIcon() {
   return (
-    <div className="flex flex-wrap gap-2 text-xs">
-      <a className="btn btn-ghost px-3 text-[12.5px]" href={APP_STORE} target="_blank" rel="noopener noreferrer">
-        Self on the App Store
+    <svg width="18" height="22" viewBox="0 0 384 512" aria-hidden fill="currentColor">
+      <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z" />
+    </svg>
+  );
+}
+
+function PlayIcon() {
+  // Google Play's four-colour mark.
+  return (
+    <svg width="18" height="20" viewBox="0 0 23 26" aria-hidden>
+      <path d="M1 1 L13.5 13 L1 25 Z" fill="#00D7FE" />
+      <path d="M1 1 L13.5 13 L17.5 9.3 Z" fill="#00F076" />
+      <path d="M1 25 L13.5 13 L17.5 16.7 Z" fill="#FF3A44" />
+      <path d="M13.5 13 L17.5 9.3 L22 12 Q22.8 13 22 14 L17.5 16.7 Z" fill="#FFD500" />
+    </svg>
+  );
+}
+
+/** App Store and Google Play badges for the Self app, in the stores' own black badge style. */
+function StoreLinks() {
+  const badge =
+    "inline-flex h-11 items-center gap-[9px] rounded-[8px] border border-[#a6a6a6] bg-black pl-3 pr-4 transition-transform duration-150 hover:-translate-y-[1px]";
+  const small = "block text-[9.5px] leading-none tracking-[.01em]";
+  const big = "block text-[17px] font-medium leading-[1.1] tracking-[-0.01em]";
+  return (
+    <div className="flex flex-wrap gap-2">
+      {/* Inline colour: the site's unlayered `a { color: inherit }` beats a text utility. */}
+      <a className={badge} style={{ color: "#fff" }} href={APP_STORE} target="_blank" rel="noopener noreferrer" aria-label="Download the Self app on the App Store">
+        <AppleIcon />
+        <span>
+          <span className={small}>Download on the</span>
+          <span className={big}>App Store</span>
+        </span>
       </a>
-      <a className="btn btn-ghost px-3 text-[12.5px]" href={GOOGLE_PLAY} target="_blank" rel="noopener noreferrer">
-        Self on Google Play
+      <a className={badge} style={{ color: "#fff" }} href={GOOGLE_PLAY} target="_blank" rel="noopener noreferrer" aria-label="Get the Self app on Google Play">
+        <PlayIcon />
+        <span>
+          <span className={`${small} uppercase`}>Get it on</span>
+          <span className={big}>Google Play</span>
+        </span>
       </a>
     </div>
   );
