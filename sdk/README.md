@@ -57,6 +57,46 @@ for (const step of steps) {
 - ETH payments send the quoted price plus a buffer (`overpayBps`, default 100 = 1%) so the transaction still goes through if the registrar owner reprices between quote and send. The registrar refunds the excess to the sender in the same transaction.
 - Prices: $3 for 4+ characters, $5 / $10 / $15 for 3 / 2 / 1 characters in USDG. The ETH price is a fixed amount per tier that the registrar owner sets, not an oracle price, so in dollars it drifts with ETH. `checkName` returns both as currently set.
 
+## Proof of human (Self Agent ID)
+
+A name owner can prove a real person stands behind their name. They scan a passport once in the [Self](https://self.xyz) app, which mints a soulbound agent on Celo, then link their name to that agent with one text record. Nothing personal is stored or disclosed.
+
+```ts
+const proof = await hoodfi.checkHuman('joe.hoodfi.eth')
+// { verified: true, reason: 'human-verified', agentId: '114', nullifier: '3001…', proofExpiresAt: 1828000000n, … }
+```
+
+A name counts only while **all** of these hold, read live on Robinhood Chain and Celo:
+
+1. the name is minted;
+2. it holds the link record for the agent (the owner's opt-in);
+3. the agent's owner on Celo is the name's owner, so nobody can borrow someone else's proof, and a **sold name loses the badge**;
+4. Self's registry says the proof exists and is fresh (proofs last up to a year).
+
+`verified` is `true`, `false` (see `reason`) or `"inconclusive"` when a read failed. **Never treat inconclusive as "not human"**; check again.
+
+### Allowlists: one spot per person
+
+One passport can back up to **10** Self agents on mainnet, so counting verified *names* lets one person in ten times. Every verified result carries a `nullifier`, the same for all of one person's agents. `humansFor` dedupes by it:
+
+```ts
+const rows = await hoodfi.humansFor(wallets, { onProgress: (done, total) => … })
+const allowlist = rows.filter((r) => r.status === 'verified').map((r) => r.wallet)
+```
+
+Each wallet comes back `verified`, `duplicate` (same person as an earlier wallet: **the first wallet in your input order keeps the spot**), `not-verified`, `inconclusive` or `invalid`, in input order. A nullifier is one identity document, so a person with two passports counts twice.
+
+Enforce the list in your mint contract (a Merkle root, for example). A check that only runs in your UI doesn't stop a bot calling the contract directly.
+
+### Linking a name
+
+```ts
+const step = hoodfi.buildHumanLink({ name: 'joe.hoodfi.eth', agentId: 114 }) // sign as the name's owner
+const unlink = hoodfi.buildHumanLink({ name: 'joe.hoodfi.eth', agentId: 114, remove: true })
+```
+
+Pass `network: 'celo-sepolia'` to `checkHuman`, `humansFor` or `buildHumanLink` for Self's testnet, which accepts mock passports. Label those results as tests.
+
 ## Errors
 
 Every failure is a `HoodfiError` with a `code`:
@@ -85,6 +125,7 @@ createHoodfiClient({
   publicClient,                            // or bring your own viem client (chain 4663)
   apiUrl: 'https://ccip.hoodfi-mcp.com',   // reverse-lookup API
   fetch,                                   // custom fetch
+  celoRpcUrls: { celo: 'https://your-celo-rpc' }, // proof-of-human reads; default forno.celo.org
 })
 ```
 
@@ -92,7 +133,7 @@ The public RPC rate-limits by IP. Servers doing volume should pass their own end
 
 ## Also exported
 
-`checkLabel`, `checkHoodfiName`, `normalizeLabel`, `tierOf`, `fullName`, `decodeContenthash`, `CHAINS`, `CONTRACTS`, `robinhoodChain`, the coin-type constants, and the minimal `registrarAbi` / `registryAbi`.
+`selfAgentLinkKey`, `dedupeByHuman`, `SELF_AGENT_REGISTRIES`, `checkLabel`, `checkHoodfiName`, `normalizeLabel`, `tierOf`, `fullName`, `decodeContenthash`, `CHAINS`, `CONTRACTS`, `robinhoodChain`, the coin-type constants, and the minimal `registrarAbi` / `registryAbi`.
 
 ## Related
 

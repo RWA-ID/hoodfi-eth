@@ -12,7 +12,23 @@ export {
   type Registration,
   type TxStep,
   type TextKey,
+  type HumansForOptions,
 } from './client.js'
+export {
+  SELF_AGENT_REGISTRIES,
+  SELF_AGENT_API,
+  AGENT_LINK_VALUE,
+  REGISTRY_DEPLOY_BLOCK,
+  selfAgentLinkKey,
+  erc7930Address,
+  dedupeByHuman,
+  type SelfNetwork,
+  type HumanProof,
+  type HumanProofReason,
+  type HumanCheckOptions,
+  type WalletHuman,
+  type WalletHumanStatus,
+} from './human.js'
 export { CHAINS, SEND_CHAINS, paymentCaveat, type SendChain } from './coins.js'
 export {
   checkHoodfiName,

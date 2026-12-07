@@ -1,7 +1,7 @@
 {
   "name": "@hoodfi/sdk",
-  "version": "0.1.1",
-  "description": "Resolve, reverse-look-up and register *.hoodfi.eth names on Robinhood Chain. Typed, keyless, viem-based.",
+  "version": "0.2.0",
+  "description": "Resolve, reverse-look-up and register *.hoodfi.eth names on Robinhood Chain, and check which are backed by a verified human (Self). Typed, keyless, viem-based.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -20,7 +20,7 @@
     "test:live": "npm run build && node --test test/live.mjs",
     "prepublishOnly": "npm test"
   },
-  "keywords": ["hoodfi", "ens", "names", "robinhood-chain", "viem", "web3", "identity"],
+  "keywords": ["hoodfi", "ens", "names", "robinhood-chain", "viem", "web3", "identity", "proof-of-human", "self", "allowlist"],
   "homepage": "https://www.hoodfi.name",
   "repository": {
     "type": "git",

@@ -24,6 +24,18 @@ import {
   robinhoodChain,
 } from './constants.js'
 import { type ContentHash, contentGatewayUrl, decodeContenthash } from './contenthash.js'
+import {
+  type HumanCheckOptions,
+  type HumanProof,
+  type SelfNetwork,
+  type WalletHuman,
+  SELF_AGENT_REGISTRIES,
+  checkHumanProof,
+  dedupeByHuman,
+  humanLinkStep,
+  mapLimit,
+  walletHuman,
+} from './human.js'
 import { type NameStatus, STATUS_TEXT, checkHoodfiName, checkLabel, fullName, tierOf } from './labels.js'
 
 export type HoodfiErrorCode =
@@ -62,6 +74,17 @@ export interface HoodfiClientOptions {
   apiUrl?: string
   /** Override `fetch` (tests, proxies). */
   fetch?: typeof fetch
+  /** Celo RPC per Self network, for proof-of-human reads. Default: the public Forno RPC. */
+  celoRpcUrls?: Partial<Record<SelfNetwork, string>>
+  /** Bring your own Celo clients instead (tests, private RPCs). */
+  celoClients?: Partial<Record<SelfNetwork, PublicClient>>
+}
+
+export interface HumansForOptions extends Omit<HumanCheckOptions, 'agentId'> {
+  /** Wallets checked at once. Default 4: the public RPCs throttle per IP. */
+  concurrency?: number
+  /** Called after each wallet, e.g. for a progress bar. */
+  onProgress?: (done: number, total: number) => void
 }
 
 export interface NameCheck {
@@ -214,6 +237,19 @@ export interface HoodfiClient {
   getSendAddress(name: string, chain: SendChain): Promise<SendAddress>
   lookupAddress(address: string): Promise<AddressLookup>
   buildRegistration(args: { name: string; account: string; payWith?: 'eth' | 'usdg'; overpayBps?: number }): Promise<Registration>
+  /**
+   * Is this name backed by a verified human (Self Agent ID)? Read live on Robinhood Chain and
+   * Celo. Never throws for a failed read: that is `verified: "inconclusive"`, never false.
+   * Throws INVALID_NAME for a malformed name.
+   */
+  checkHuman(name: string, options?: HumanCheckOptions): Promise<HumanProof>
+  /**
+   * Many wallets at once, ONE entry per person: a person's first wallet in input order is
+   * "verified", their later ones "duplicate". Allowlist only status "verified". Order is kept.
+   */
+  humansFor(wallets: string[], options?: HumansForOptions): Promise<WalletHuman[]>
+  /** The transaction that links a name to a Self agent (or unlinks it). Sign as the name's owner. */
+  buildHumanLink(args: { name: string; agentId: bigint | number | string; network?: SelfNetwork; remove?: boolean }): TxStep
   /** The viem client in use, e.g. for `waitForTransactionReceipt`. */
   publicClient: PublicClient
 }
@@ -234,6 +270,20 @@ export function createHoodfiClient(options: HoodfiClientOptions = {}): HoodfiCli
     }) as PublicClient)
   const apiUrl = (options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, '')
   const doFetch = options.fetch ?? globalThis.fetch
+
+  const celoClients = new Map<SelfNetwork, PublicClient>()
+  const celoFor = (network: SelfNetwork): PublicClient => {
+    const given = options.celoClients?.[network]
+    if (given) return given
+    let c = celoClients.get(network)
+    if (!c) {
+      const url = options.celoRpcUrls?.[network] ?? SELF_AGENT_REGISTRIES[network].rpcUrl
+      c = createPublicClient({ transport: http(url, { retryCount: 2, retryDelay: 200, timeout: 8_000 }) }) as PublicClient
+      celoClients.set(network, c)
+    }
+    return c
+  }
+  const humanDeps = { robinhood: client, celo: celoFor, fetch: doFetch }
 
   async function readRegistrar(label: string) {
     try {
@@ -476,6 +526,60 @@ export function createHoodfiClient(options: HoodfiClientOptions = {}): HoodfiCli
     return { name, label, payWith, price: { wei, usdg }, steps, warnings }
   }
 
-  return { checkName, resolve, getSendAddress, lookupAddress, buildRegistration, publicClient: client }
+  async function checkHuman(name: string, opts: HumanCheckOptions = {}): Promise<HumanProof> {
+    const checked = requireName(name)
+    return checkHumanProof(humanDeps, checked.name, opts)
+  }
+
+  async function humansFor(wallets: string[], opts: HumansForOptions = {}): Promise<WalletHuman[]> {
+    if (!Array.isArray(wallets)) throw new HoodfiError('INVALID_NAME', 'wallets must be an array of addresses.')
+    const { concurrency = 4, onProgress, ...checkOpts } = opts
+    const seen = new Set<string>()
+    let done = 0
+    const results = await mapLimit(wallets, concurrency, async (raw): Promise<WalletHuman> => {
+      const blank: WalletHuman = {
+        wallet: String(raw), status: 'invalid', name: null, reason: 'invalid-address', nullifier: null,
+        agentId: null, proofExpiresAt: null, duplicateOf: null, checked: [],
+      }
+      let r: WalletHuman
+      if (typeof raw !== 'string' || !isAddress(raw.trim(), { strict: false })) r = blank
+      else {
+        const wallet = getAddress(raw.trim())
+        if (seen.has(wallet)) r = { ...blank, wallet, reason: 'repeated-wallet' }
+        else {
+          seen.add(wallet)
+          r = await walletHuman(
+            wallet,
+            async (w) => (await lookupAddress(w)).names.map((n) => n.name),
+            (n) => checkHumanProof(humanDeps, n, checkOpts),
+          )
+        }
+      }
+      onProgress?.(++done, wallets.length)
+      return r
+    })
+    return dedupeByHuman(results)
+  }
+
+  function buildHumanLink(args: { name: string; agentId: bigint | number | string; network?: SelfNetwork; remove?: boolean }): TxStep {
+    const { name } = requireName(args.name)
+    try {
+      return humanLinkStep(name, args.agentId, args.network ?? 'celo', args.remove ?? false)
+    } catch (cause) {
+      throw new HoodfiError('INVALID_NAME', (cause as Error).message, { cause })
+    }
+  }
+
+  return {
+    checkName,
+    resolve,
+    getSendAddress,
+    lookupAddress,
+    buildRegistration,
+    checkHuman,
+    humansFor,
+    buildHumanLink,
+    publicClient: client,
+  }
 }
 
