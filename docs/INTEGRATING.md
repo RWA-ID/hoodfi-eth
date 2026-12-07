@@ -9,7 +9,7 @@ EIP-3668). Addresses are in [`contracts/README.md`](../contracts/README.md).
 
 ## Quick start: `@hoodfi/sdk`
 
-Sections 1 and 2 below, plus checking and registering names, are wrapped in one typed,
+Sections 1, 2 and 5 below, plus checking and registering names, are wrapped in one typed,
 keyless package ([`sdk/`](../sdk/README.md)). It's viem-based and builds unsigned
 transactions; you sign.
 
@@ -95,7 +95,8 @@ format and the "respect the holder's primary" rule are in the root README under
 No approval from us is needed. Call `HoodfiPartnerRouter.setPartner(price, name, payout)` once.
 You set your own price in USDG, and the margin over the base fee accrues to `payout` as a pull
 payment. Partner sales are 4+ character names only. Setup, options and theming are in
-[`widget/README.md`](../widget/README.md).
+[`widget/README.md`](../widget/README.md). Add `data-verify="true"` to send buyers on to
+prove they're human once the name is theirs (section 5).
 
 If you call `registerViaPartner` yourself instead of linking buyers to hoodfi.name, approve
 the router for **exactly** the quoted `partnerPrice`, never an unlimited amount. The router
@@ -114,12 +115,56 @@ set records, subnames and the mainnet primary name, resolve a name to send to it
 buy NFTs on Robinhood Chain. Write tools return unsigned, fully filled transactions, and the
 server holds no keys. See [hoodfi.name/mcp](https://www.hoodfi.name/mcp/).
 
+## 5. Allowlist verified humans: `@hoodfi/humans`
+
+For NFT launches and whitelists that want people, not bots. A holder can prove a real person
+holds their name: they scan their passport in the [Self](https://self.xyz) app (a
+zero-knowledge proof, so no personal data leaves the phone), which mints a soulbound
+[Self Agent ID](https://github.com/selfxyz/self-agent-id) on Celo, then they link it to the
+name from **hoodfi.name/manage → Prove a human holds this name**. That is one text record:
+ENSIP-25 `agent-registration[<ERC-7930 registry address>][<agentId>]` = `1`.
+
+Turn a sign-up list into an allowlist with **one spot per person**:
+
+```sh
+npx @hoodfi/humans export signups.csv --partner 0xYourPartnerAddress
+```
+
+It writes the allowlist and an [OpenZeppelin standard](https://github.com/OpenZeppelin/merkle-tree)
+Merkle tree (root, proofs, and the few Solidity lines your mint contract needs). Wallets that
+aren't verified get your partner mint link in the report, so you earn on the names they
+register. Details in [`cli/README.md`](../cli/README.md).
+
+From code, the same checks are in the SDK:
+
+```ts
+await hoodfi.checkHuman('gm')       // { verified: true | false | 'inconclusive', reason, agentId, proofExpiresAt, … }
+await hoodfi.humansFor(wallets)     // per wallet: verified | duplicate | not-verified | inconclusive | invalid
+```
+
+A name counts as human-verified only while all of these hold, read live:
+
+1. It holds the link record for the agent (the owner's opt-in).
+2. `ownerOf(agentId)` on Celo equals the name's current owner on Robinhood Chain.
+3. `hasHumanProof(agentId)` and `isProofFresh(agentId)` are true (proofs last up to a year).
+
+One passport can back up to 10 Self agents, so `humansFor` dedupes by the proof's nullifier:
+the first wallet in your list keeps the spot, later ones come back `duplicate`. Keep your list
+in sign-up order.
+
+**`inconclusive` says nothing about the wallet.** It means a read failed. Retry it; never
+treat it as "not human". Enforce the allowlist in the mint contract with the Merkle root: a
+check that only runs on your website doesn't stop a bot calling the contract directly.
+
 ## Traps
 
 - **Records don't follow the token.** The L2Registry has no transfer hook. After a
   secondary sale, `addr` still points at the **seller** until the buyer resets it. If you
   show secondary listings, prompt buyers to re-point their records. The partner router does
   this for its own sales.
+- **A human proof follows the owner, not the token.** The agent is soulbound to the wallet
+  that verified, so a sold name stops counting as verified until the new owner verifies.
+  Check at snapshot time, not when the name was first seen.
 - **Trust Wallet's non-ETH send screen** doesn't follow wildcard / CCIP resolution for
   offchain subnames. ETH addresses resolve everywhere.
 - **Blocked labels.** A few infrastructure labels (`www`, `mcp`, `rpc`, `ens`, `eth`, …) are
