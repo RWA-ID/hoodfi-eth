@@ -10,7 +10,7 @@
   "homepage": "https://www.hoodfi.name",
   "repository": {
     "type": "git",
-    "url": "https://github.com/RWA-ID/hoodfi-eth.git",
+    "url": "git+https://github.com/RWA-ID/hoodfi-eth.git",
     "directory": "widget"
   },
   "license": "MIT",
