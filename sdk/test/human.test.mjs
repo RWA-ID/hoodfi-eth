@@ -230,7 +230,8 @@ test('humansFor: no names, stale names list, and a gateway failure', async () =>
   })
   const [stale, none] = await c.humansFor([OWNER, THIRD])
   assert.equal(stale.status, 'not-verified')
-  assert.equal(stale.reason, 'no-name')
+  // OWNER holds no Self agent (complete answer), which settles it before the stale name is read.
+  assert.equal(stale.reason, 'no-agent')
   assert.equal(none.reason, 'no-name')
   const [down] = await client({ failGateway: true }).c.humansFor([OWNER])
   assert.equal(down.status, 'inconclusive')
@@ -267,4 +268,29 @@ test('buildHumanLink: setText on the registry, empty value to unlink', () => {
   const off = c.buildHumanLink({ name: 'joe.hoodfi.eth', agentId: 114, remove: true })
   assert.equal(decodeFunctionData({ abi, data: off.data }).args[2], '')
   assert.throws(() => c.buildHumanLink({ name: 'joe.hoodfi.eth', agentId: 'x' }), { code: 'INVALID_NAME' })
+})
+
+test('humansFor: looks up a wallet\'s agents once, not once per name', async () => {
+  const names = {}
+  for (let i = 0; i < 12; i++) names[`n${i}.hoodfi.eth`] = { owner: OWNER }
+  names['n11.hoodfi.eth'].texts = linked(7)
+  const w = { names, api: { [OWNER]: [7] }, agents: { 7: good }, walletNames: { [OWNER]: Object.keys(names) } }
+  const { c, calls } = client(w)
+  const [r] = await c.humansFor([OWNER])
+  assert.equal(r.status, 'verified')
+  assert.equal(r.name, 'n11.hoodfi.eth')
+  assert.equal(calls.api, 1)
+  assert.equal(calls.logs, 0)
+
+  // A wallet with no agent at all: one API call, no name is read.
+  const bare = client({ names, walletNames: { [OWNER]: Object.keys(names) } })
+  const [none] = await bare.c.humansFor([OWNER])
+  assert.equal(none.reason, 'no-agent')
+  assert.equal(none.checked.length, 0)
+  assert.equal(bare.calls.api, 1)
+
+  // An incomplete API answer falls back to per-name discovery and still finds the link.
+  const partial = client({ ...w, api: {}, apiIncomplete: true, names: { ...names, 'n11.hoodfi.eth': { owner: OWNER, texts: linked(7), logKeys: [selfAgentLinkKey(7)] } } })
+  const [found] = await partial.c.humansFor([OWNER])
+  assert.equal(found.status, 'verified')
 })

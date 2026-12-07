@@ -34,6 +34,7 @@ import {
   dedupeByHuman,
   humanLinkStep,
   mapLimit,
+  walletAgents,
   walletHuman,
 } from './human.js'
 import { type NameStatus, STATUS_TEXT, checkHoodfiName, checkLabel, fullName, tierOf } from './labels.js'
@@ -548,10 +549,22 @@ export function createHoodfiClient(options: HoodfiClientOptions = {}): HoodfiCli
         if (seen.has(wallet)) r = { ...blank, wallet, reason: 'repeated-wallet' }
         else {
           seen.add(wallet)
+          // One agent lookup per wallet, not per name: every name it holds shares its owner.
+          const network = checkOpts.network ?? 'celo'
+          let agents: Promise<{ ids: bigint[]; complete: boolean } | null> | undefined
+          const agentsOf = () => (agents ??= walletAgents(humanDeps, wallet, network, checkOpts.useSelfApi !== false))
           r = await walletHuman(
             wallet,
             async (w) => (await lookupAddress(w)).names.map((n) => n.name),
-            (n) => checkHumanProof(humanDeps, n, checkOpts),
+            async (n) => {
+              const a = await agentsOf()
+              // Only a complete list may stand in for discovery; otherwise fall back per name.
+              return checkHumanProof(humanDeps, n, a?.complete ? { ...checkOpts, agentIds: a.ids } : checkOpts)
+            },
+            async () => {
+              const a = await agentsOf()
+              return a !== null && a.complete && a.ids.length === 0
+            },
           )
         }
       }

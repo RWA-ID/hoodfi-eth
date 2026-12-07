@@ -147,6 +147,11 @@ export interface HumanCheckOptions {
   network?: SelfNetwork
   /** Check this agent only, instead of discovering one. */
   agentId?: bigint | number | string
+  /**
+   * Check only these agents, skipping discovery: e.g. the owner's agents, already looked up
+   * once for a wallet that holds many names. An empty list means "no-agent".
+   */
+  agentIds?: (bigint | number | string)[]
   /** Ask Self's REST API which agents the owner holds (a hint, verified onchain). Default true. */
   useSelfApi?: boolean
 }
@@ -219,6 +224,34 @@ async function linkKeysFromHistory(robinhood: PublicClient, node: Hex, network: 
 }
 
 /**
+ * The Self agents `owner` holds, looked up once: its own-key agent plus Self's API list.
+ * `complete` only when the API vouched for the whole list. Null when the onchain read failed.
+ * A name verifies only through an agent its owner holds, so for a wallet with many names this
+ * replaces per-name discovery.
+ */
+export async function walletAgents(
+  deps: HumanDeps,
+  owner: Address,
+  network: SelfNetwork,
+  useSelfApi = true,
+): Promise<{ ids: bigint[]; complete: boolean } | null> {
+  const self = SELF_AGENT_REGISTRIES[network]
+  try {
+    const keyed = await deps.celo(network).readContract({
+      address: self.registry,
+      abi: selfRegistryAbi,
+      functionName: 'getAgentId',
+      args: [pad(owner, { size: 32 })],
+    })
+    const hint = useSelfApi ? await selfApiAgents(deps, owner, network) : { ids: [], complete: false }
+    const ids = [...new Set([keyed, ...hint.ids])].filter((id) => id !== 0n)
+    return { ids, complete: hint.complete }
+  } catch {
+    return null
+  }
+}
+
+/**
  * Is `name` (already validated, full form e.g. "joe.hoodfi.eth") backed by a verified human?
  * Never throws for a read failure: that comes back as verified "inconclusive".
  */
@@ -273,6 +306,8 @@ export async function checkHumanProof(deps: HumanDeps, name: string, opts: Human
     let candidates: bigint[]
     if (opts.agentId !== undefined) {
       candidates = [BigInt(String(opts.agentId))]
+    } else if (opts.agentIds !== undefined) {
+      candidates = [...new Set(opts.agentIds.map((id) => BigInt(String(id))))].filter((id) => id !== 0n)
     } else {
       // a. Agents whose key is the owner (Self's "verified wallet" mode).
       const keyed = await celo.readContract({
@@ -427,6 +462,8 @@ export async function walletHuman(
   wallet: Address,
   namesOf: (wallet: Address) => Promise<string[]>,
   check: (name: string) => Promise<HumanProof>,
+  /** Answered before any name is read: the wallet holds no Self agent at all (complete list). */
+  holdsNoAgent?: () => Promise<boolean>,
 ): Promise<WalletHuman> {
   const base: WalletHuman = {
     wallet,
@@ -446,6 +483,7 @@ export async function walletHuman(
     return { ...base, status: 'inconclusive', reason: 'read-failed', detail: message(e) }
   }
   if (!names.length) return { ...base, reason: 'no-name' }
+  if (holdsNoAgent && (await holdsNoAgent())) return { ...base, reason: 'no-agent' }
 
   for (const name of names) {
     const proof = await check(name)
