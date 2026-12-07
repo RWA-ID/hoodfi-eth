@@ -60,6 +60,7 @@ import {
 } from "@/lib/resolution";
 import { NewOwnerNotice } from "./NewOwnerNotice";
 import { PrimaryName } from "./PrimaryName";
+import { HumanSection } from "./HumanSection";
 import { nameShareUrl } from "@/lib/site";
 import { RecordsPrimer } from "./RecordsPrimer";
 import { SubnameSection } from "./SubnameSection";
@@ -875,6 +876,7 @@ function NameEditor({
           most of the page. Nothing here is picked up by "Save changes"; each carries
           its own confirmation. */}
       <PrimaryName name={name} l1={l1} />
+      <HumanSection name={name} />
       <SubnameSection name={name} onChanged={onSaved} />
     </div>
   );

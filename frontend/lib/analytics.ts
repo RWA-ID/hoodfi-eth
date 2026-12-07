@@ -32,6 +32,11 @@ export type TrackEvent =
   | "subnames_created"
   | "name_transferred"
   | "primary_name_set"
+  /* Proof of human (Self). No identifiers: the agent id and nullifier never leave the page. */
+  | "human_verify_started"
+  | "human_verify_completed"
+  | "human_linked"
+  | "human_unlinked"
   /* Handing off to HoodFi Sites, which is a separate deployment — this is the last
      event we can see, so `from` is the only way to tell which of the three entry
      points is actually feeding it. */
