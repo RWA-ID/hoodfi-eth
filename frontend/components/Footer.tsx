@@ -36,9 +36,9 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { href: BUILDER_URL, label: "Build a website", external: true },
       { href: "/short-names/", label: "Short names" },
       // Sits under Product rather than Learn: for a platform this is a thing to ship,
-      // not a thing to read. It lands on the partner page's integration section, which
-      // carries the steps and the link out to the widget README.
-      { href: "/partner/#integrate", label: "Integration widget" },
+      // not a thing to read. Lands on the widget section of /integrate/.
+      { href: "/integrate/#widget", label: "Integration widget" },
+      { href: "/integrate/#human", label: "Proof of human" },
       { href: "/partner/dashboard/", label: "Partner dashboard" },
     ],
   },
@@ -47,8 +47,11 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     links: [
       { href: "/how-it-works/", label: "How it works" },
       { href: "/faq/", label: "FAQ" },
+      { href: "/integrate/", label: "Integrate" },
       { href: "/mcp/", label: "MCP for agents" },
-      { href: "/partner/", label: "Become a partner" },
+      // Straight to the form: the page above it is a short pitch, and someone who
+      // clicked "become a partner" has already decided to write.
+      { href: "/partner/#contact", label: "Become a partner" },
       { href: "/#verify", label: "Contracts" },
     ],
   },

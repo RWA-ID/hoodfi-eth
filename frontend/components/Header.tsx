@@ -24,7 +24,9 @@ const NAV: { href: string; label: string; drawerLabel?: string }[] = [
   { href: "/mint/", label: "Mint" },
   { href: "/search/", label: "Look up" },
   { href: "/manage/", label: "Manage" },
-  { href: "/short-names/", label: "Short names" },
+  // Replaced "Short names" 2026-12-07: integrators had no way in but a footer link.
+  // Shorter label than the one it replaced, so the 980px breakpoint still holds.
+  { href: "/integrate/", label: "Integrate" },
   // Short in the bar, where every character costs width; spelled out in the drawer.
   { href: "/mcp/", label: "MCP", drawerLabel: "MCP for agents" },
   { href: "/faq/", label: "FAQ" },
@@ -33,6 +35,7 @@ const NAV: { href: string; label: string; drawerLabel?: string }[] = [
 /** Reachable from the drawer only — the bar has no room and these are secondary. */
 const DRAWER_EXTRA: { href: string; label: string; drawerLabel?: string }[] = [
   { href: "/how-it-works/", label: "How it works" },
+  { href: "/short-names/", label: "Short names" },
   { href: "/claim/", label: "Claim a credit" },
 ];
 

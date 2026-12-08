@@ -145,6 +145,14 @@ const CARDS = [
     stat: ["reply from", "a person"],
   },
   {
+    file: "integrate.png",
+    ground: "ink",
+    eyebrow: "09 / integrate",
+    lines: ["Build on names", "people can read."],
+    sub: "Proof of human, a widget that sells names, reverse lookup, an SDK and MCP. Keyless and free.",
+    stat: ["api keys", "0"],
+  },
+  {
     file: "legal.png",
     ground: "ink",
     eyebrow: "05 / transparency",

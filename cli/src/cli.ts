@@ -115,7 +115,7 @@ async function checkPartner(client: HoodfiClient, raw: string | undefined, quiet
     if (price === 0n)
       fail(
         `${partner} is not a registered HoodFi partner, so its mint link would not work. ` +
-          'Register (free) at https://www.hoodfi.name/partner/ first.'
+          'Register (free) at https://www.hoodfi.name/integrate/#widget first.'
       )
     if (!quiet) process.stderr.write(`partner ${partner}: names sell through your link at $${(Number(price) / 1e6).toFixed(2)}\n`)
   } catch (e) {

@@ -37,7 +37,7 @@ files               hoodfi-allowlist/ (results.csv, allowlist.txt, merkle.json, 
 
 ## Earn on the names your community registers
 
-Pass your [HoodFi partner](https://www.hoodfi.name/partner/) address:
+Pass your [HoodFi partner](https://www.hoodfi.name/integrate/#widget) address:
 
 ```sh
 npx @hoodfi/humans check signups.csv --out report.csv --partner 0xYourPartnerAddress

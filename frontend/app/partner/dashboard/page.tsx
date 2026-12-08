@@ -38,7 +38,7 @@ export default function PartnerDashboardPage() {
             Everything below is read from the router on Robinhood Chain and written back to
             it. We store none of it, which also means every number here is one you can check
             on the explorer without taking our word for it.{" "}
-            <Link href="/partner/#integrate" className="link">
+            <Link href="/integrate/#widget" className="link">
               How the integration works
             </Link>
             .
