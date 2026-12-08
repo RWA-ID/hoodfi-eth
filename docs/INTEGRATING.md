@@ -156,6 +156,35 @@ in sign-up order.
 treat it as "not human". Enforce the allowlist in the mint contract with the Merkle root: a
 check that only runs on your website doesn't stop a bot calling the contract directly.
 
+### Agents backed by a verified human
+
+The same check answers a second question: which accountable person stands behind an agent.
+Use it before an agent trades with you, pays you, posts, or claims a free tier.
+
+1. A person verifies with their own wallet and keeps the agent's name there, e.g.
+   `trader.hoodfi.eth`.
+2. They point the name's address records at the wallet the agent operates. The agent never
+   holds the name, so a compromised agent can't sell it, unlink it or move the proof.
+3. A counterparty resolves the name to find the agent's wallet and calls `checkHuman` to
+   confirm a verified person holds it.
+
+```ts
+const proof = await hoodfi.checkHuman('trader')
+if (proof.verified === 'inconclusive') retryLater()      // a failed read, not a no
+else if (proof.verified) {
+  const { address } = await hoodfi.getSendAddress('trader', 'robinhood') // the agent's wallet
+  // proof.owner     = the human's wallet that holds the name
+  // proof.nullifier = the person, the same across every agent they back
+}
+```
+
+Starting from a paying wallet instead of a name (x402, a paid API), look it up with
+`lookupAddress(wallet)`, then check the returned name. Key rate limits, quotas and faucets on
+`proof.nullifier`, not the wallet: one passport can back up to 10 agents, and they share one
+allowance. The proof says a unique human holds the name. It doesn't say who, and it doesn't
+vouch for what the agent does. The holder revokes it in one transaction by removing the link
+record or moving the name.
+
 ## Traps
 
 - **Records don't follow the token.** The L2Registry has no transfer hook. After a
