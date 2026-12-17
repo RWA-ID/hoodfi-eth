@@ -81,7 +81,7 @@ export function safeUrl(raw: string): string {
  * mandatory, though: our gateway 403s CIDs it has not pinned, which is most of them
  * for content a visitor brought from elsewhere.
  */
-export const IPFS_GATEWAYS = ["https://ipfs.onchain-id.id/ipfs/", "https://ipfs.io/ipfs/"];
+export const IPFS_GATEWAYS = ["https://ipfs.hectormorel.xyz/ipfs/", "https://ipfs.io/ipfs/"];
 
 /**
  * How big a copy of an image to ask the gateway for, and how it may be reshaped.

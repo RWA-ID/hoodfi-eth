@@ -161,7 +161,7 @@ export async function readNameProfile(
  * Our own Pinata gateway — the one `postAvatar` pins to, so it can serve an upload the
  * moment it finishes rather than waiting for the network to find the bytes.
  */
-const PINNED_GATEWAY = 'https://ipfs.onchain-id.id/ipfs/'
+const PINNED_GATEWAY = 'https://ipfs.hectormorel.xyz/ipfs/'
 /** For CIDs we didn't pin, which the dedicated gateway refuses outright. */
 const PUBLIC_GATEWAY = 'https://ipfs.io/ipfs/'
 

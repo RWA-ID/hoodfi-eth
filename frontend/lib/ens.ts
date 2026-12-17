@@ -146,7 +146,7 @@ export function pathBelowRoot(name: string): string {
  * the upload completes, because it is the account holding the pin rather than a
  * stranger that has to find the bytes on the network first.
  */
-const PINNED_GATEWAY = "https://ipfs.onchain-id.id/ipfs/";
+const PINNED_GATEWAY = "https://ipfs.hectormorel.xyz/ipfs/";
 /** For CIDs we didn't pin, which the dedicated gateway refuses outright. */
 const PUBLIC_GATEWAY = "https://ipfs.io/ipfs/";
 

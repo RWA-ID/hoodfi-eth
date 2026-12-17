@@ -30,7 +30,7 @@ import { type CardData, FACES, HEIGHT, WIDTH, resolveLook, siteCardHtml } from '
 const registryAbi = parseAbi(['function contenthash(bytes32 node) view returns (bytes)'])
 
 /** Our own Pinata gateway, which serves pins from this account. See pageUrl for the CID form. */
-const PINNED_GATEWAY = 'https://ipfs.onchain-id.id/ipfs/'
+const PINNED_GATEWAY = 'https://ipfs.hectormorel.xyz/ipfs/'
 
 /**
  * Budgets. A crawler waits about three seconds for the whole response (see getNameCard);
