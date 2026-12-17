@@ -12,8 +12,8 @@ import { type Env, envVar, envVarOptional } from '../env'
  * Deliberately one-directional. The endpoint is open to the internet, so mailing
  * anyone but the fixed notify address would make it an open relay: a stranger could
  * have Resend deliver attacker-written text from our own verified domain, and the
- * reputation damage would land on mail.onchain-id.id — which every other project's
- * mail goes through too. The submitter's confirmation is rendered on the page instead.
+ * reputation damage would land on hoodfi.name, the domain the site itself lives on.
+ * The submitter's confirmation is rendered on the page instead.
  *
  * Spam defence is a honeypot plus a minimum fill time plus hard field caps. There is
  * no durable per-IP limit because the worker has no KV or D1 binding; if this ever
@@ -21,7 +21,7 @@ import { type Env, envVar, envVarOptional } from '../env'
  */
 
 /** The submitter's address goes in Reply-To, so a reply is one keystroke. */
-const DEFAULT_FROM = 'HoodFi Names <partners@mail.onchain-id.id>'
+const DEFAULT_FROM = 'HoodFi Names <partners@hoodfi.name>'
 
 /**
  * How long the form was open before it was sent, in ms.

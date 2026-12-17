@@ -61,9 +61,9 @@ PARTNER_ROUTER_DEPLOY_BLOCK = "68081151"
 # the secret half and is deliberately NOT declared here — a plain var of that name
 # would shadow the secret and revert it on every deploy.
 PARTNER_NOTIFY_TO = "hector@rwa-id.com"
-# Must be on the exact verified Resend domain. `mail.onchain-id.id` is verified;
-# `onchain-id.id` is a different domain to Resend and would be rejected.
-PARTNER_FROM = "HoodFi Names <partners@mail.onchain-id.id>"
+# Must be on the exact verified Resend domain. `hoodfi.name` is verified. The old
+# `mail.onchain-id.id` failed verification when onchain-id.id expired (2026-12-16).
+PARTNER_FROM = "HoodFi Names <partners@hoodfi.name>"
 
 # Nightly at 03:10 UTC. Phase one of publishing pins before payment by necessity —
 # someone has to see the finished site before buying it — so abandoned drafts have to be

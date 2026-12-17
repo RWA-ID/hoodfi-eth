@@ -37,8 +37,8 @@ export interface Env {
   PARTNER_NOTIFY_TO?: string
   /**
    * Envelope sender. Resend will only accept a `from` on a verified domain, and ours
-   * is `mail.onchain-id.id` exactly — a bare `onchain-id.id` is a different domain to
-   * Resend and is rejected, not treated as a parent.
+   * is `hoodfi.name` exactly — a subdomain or parent of it is a different domain to
+   * Resend and is rejected.
    */
   PARTNER_FROM?: string
 }
