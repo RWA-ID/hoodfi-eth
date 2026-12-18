@@ -88,6 +88,24 @@ Each wallet comes back `verified`, `duplicate` (same person as an earlier wallet
 
 Enforce the list in your mint contract (a Merkle root, for example). A check that only runs in your UI doesn't stop a bot calling the contract directly.
 
+### As of a past block
+
+Pass `blockNumber` (a Robinhood Chain block, such as a payment's) to `checkHuman` or `humansFor` to get the answer as it stood at that block:
+
+```ts
+const then = await hoodfi.checkHuman('joe.hoodfi.eth', { blockNumber: 132_393_999n })
+then.asOf // { robinhoodBlock, celoBlock, timestamp }
+
+const rows = await hoodfi.humansFor([payer, payee], { blockNumber: receipt.blockNumber })
+const samePerson = rows[0].nullifier !== null && rows[0].nullifier === rows[1].nullifier
+```
+
+- **Robinhood Chain is rebuilt from the registry's logs**: `Transfer` for who held the name, `TextChanged` and `VersionChanged` for the link. Public Robinhood Chain RPCs keep only about 8 minutes of state, so the SDK never makes an `eth_call` at an old block there. The default RPC allows 9M-block log ranges. An RPC with a smaller `eth_getLogs` cap will refuse these scans.
+- **Celo is read at the last block at or before that block's timestamp**, with `eth_call` at that block. This needs a Celo RPC that serves historical state. The default, Forno, does. Proof freshness is judged at that Celo block's time. Pass `celoBlockNumber` to choose the Celo block yourself.
+- **`humansFor` uses the names each wallet held at that block**, not today's, and reads every name's link records in one scan for all wallets.
+- **Self's API is never asked**, because it only knows the present. Without it, an agent with its own key that a name had not linked yet reports `no-agent`, not `not-linked`. Either way the name isn't verified.
+- The same rule applies here: a failed read is `inconclusive`, never `false`.
+
 ### Linking a name
 
 ```ts

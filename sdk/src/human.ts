@@ -26,6 +26,7 @@ import {
   ContractFunctionRevertedError,
   encodeFunctionData,
   getAddress,
+  hexToBytes,
   isAddress,
   namehash,
   pad,
@@ -73,11 +74,15 @@ const registryAbi = parseAbi([
   'function addr(bytes32 node, uint256 coinType) view returns (bytes)',
   'function text(bytes32 node, string key) view returns (string)',
   'function setText(bytes32 node, string key, string value)',
+  'function names(bytes32 node) view returns (bytes)',
 ])
 
 const textChanged = parseAbiItem(
   'event TextChanged(bytes32 indexed node, string indexed indexedKey, string key, string value)',
 )
+/** `clearRecords` bumps the record version: every text set before it is gone. */
+const versionChanged = parseAbiItem('event VersionChanged(bytes32 indexed node, uint64 newVersion)')
+const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)')
 
 /**
  * ERC-7930 interoperable address of an EVM contract, lowercase hex:
@@ -139,7 +144,18 @@ export interface HumanProof {
   nullifier: string | null
   /** The ENSIP-25 key that links (or would link) the name to the agent. */
   linkKey: string | null
+  /** Set when the check was made with `blockNumber`: the blocks and time it answers for. */
+  asOf?: HumanAsOf
   detail?: string
+}
+
+export interface HumanAsOf {
+  /** The Robinhood Chain block the answer is for. */
+  robinhoodBlock: bigint
+  /** The Celo block read: the last one at or before the Robinhood Chain block's timestamp. */
+  celoBlock: bigint
+  /** The Robinhood Chain block's timestamp, unix seconds. */
+  timestamp: bigint
 }
 
 export interface HumanCheckOptions {
@@ -154,6 +170,18 @@ export interface HumanCheckOptions {
   agentIds?: (bigint | number | string)[]
   /** Ask Self's REST API which agents the owner holds (a hint, verified onchain). Default true. */
   useSelfApi?: boolean
+  /**
+   * Answer as of this Robinhood Chain block instead of now, e.g. the block of a payment.
+   *
+   * The Robinhood Chain side is rebuilt from the registry's logs (`Transfer` for the owner,
+   * `TextChanged` and `VersionChanged` for the link), because public Robinhood Chain RPCs keep only
+   * minutes of state. Celo is read at the last Celo block at or before this block's timestamp,
+   * which needs a Celo RPC that serves historical state (the default, Forno, does). Self's API is
+   * never asked: it only knows the present. Proof freshness is judged at the Celo block's time.
+   */
+  blockNumber?: bigint | number
+  /** With `blockNumber`: read Celo at this block instead of the one matched by timestamp. */
+  celoBlockNumber?: bigint | number
 }
 
 export interface HumanDeps {
@@ -281,6 +309,12 @@ export async function checkHumanProof(deps: HumanDeps, name: string, opts: Human
     ...(detail ? { detail } : {}),
   })
 
+  if (opts.blockNumber !== undefined) {
+    const block = toBlock(opts.blockNumber, 'blockNumber')
+    const celoBlock = opts.celoBlockNumber === undefined ? undefined : toBlock(opts.celoBlockNumber, 'celoBlockNumber')
+    return checkHumanProofAt(deps, node, block, celoBlock, opts, out, done)
+  }
+
   try {
     // 1. The name and its owner. An unminted name's ownerOf reverts (or returns zero).
     let owner: Address
@@ -360,12 +394,15 @@ async function checkAgent(
   agentId: bigint,
   base: HumanProof,
   network: SelfNetwork,
+  /** Read Celo at this block instead of the latest. */
+  blockNumber?: bigint,
 ): Promise<HumanProof> {
   const out: HumanProof = { ...base, agentId: String(agentId), linkKey: selfAgentLinkKey(agentId, network) }
+  const at = blockNumber === undefined ? {} : { blockNumber }
   try {
     let agentOwner: Address
     try {
-      agentOwner = await celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'ownerOf', args: [agentId] })
+      agentOwner = await celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'ownerOf', args: [agentId], ...at })
     } catch (e) {
       if (isRevert(e)) return { ...out, verified: false, reason: 'agent-not-found' }
       throw e
@@ -375,10 +412,10 @@ async function checkAgent(
 
     const args = [agentId] as const
     const [has, fresh, expiresAt, nullifier] = await Promise.all([
-      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'hasHumanProof', args }),
-      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'isProofFresh', args }),
-      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'proofExpiresAt', args }),
-      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'getHumanNullifier', args }),
+      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'hasHumanProof', args, ...at }),
+      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'isProofFresh', args, ...at }),
+      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'proofExpiresAt', args, ...at }),
+      celo.readContract({ address: registry, abi: selfRegistryAbi, functionName: 'getHumanNullifier', args, ...at }),
     ])
     out.proofExpiresAt = expiresAt
     if (!has) return { ...out, verified: false, reason: 'no-human-proof' }
@@ -387,6 +424,331 @@ async function checkAgent(
     return { ...out, verified: true, reason: 'human-verified', nullifier: nullifier.toString() }
   } catch (e) {
     return { ...out, verified: 'inconclusive', reason: 'read-failed', detail: message(e) }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// As of a past block: the join at the time of a payment.
+
+function toBlock(value: bigint | number, label: string): bigint {
+  let b: bigint
+  try {
+    b = BigInt(value)
+  } catch {
+    throw new Error(`${label} must be a block number, got "${value}"`)
+  }
+  if (b < 0n) throw new Error(`${label} must not be negative, got ${b}`)
+  return b
+}
+
+type Positioned = { blockNumber: bigint | null; logIndex: number | null }
+
+function byPosition(a: Positioned, b: Positioned): number {
+  const x = a.blockNumber ?? 0n
+  const y = b.blockNumber ?? 0n
+  if (x !== y) return x < y ? -1 : 1
+  return (a.logIndex ?? 0) - (b.logIndex ?? 0)
+}
+
+/** Every log `get` returns from the registry's deployment up to `toBlock`, in chain order. */
+async function logsUpTo<L extends Positioned>(toBlock: bigint, get: (from: bigint, to: bigint) => Promise<L[]>): Promise<L[]> {
+  const out: L[] = []
+  for (let from = REGISTRY_DEPLOY_BLOCK; from <= toBlock; from += LOG_WINDOW) {
+    const to = from + LOG_WINDOW - 1n < toBlock ? from + LOG_WINDOW - 1n : toBlock
+    out.push(...(await get(from, to)))
+  }
+  return out.sort(byPosition)
+}
+
+/** Who held the name at `block`, from its Transfer logs. Null when it wasn't minted yet (or was burned). */
+export async function nameOwnerAt(robinhood: PublicClient, node: Hex, block: bigint): Promise<Address | null> {
+  const logs = await logsUpTo(block, (fromBlock, toBlock) =>
+    robinhood.getLogs({ address: CONTRACTS.registry, event: transferEvent, args: { tokenId: BigInt(node) }, fromBlock, toBlock }),
+  )
+  const to = logs.at(-1)?.args.to
+  return !to || to === zeroAddress ? null : getAddress(to)
+}
+
+/**
+ * The Self agents each of `nodes` linked to at `block`, newest link first, replayed from
+ * TextChanged and VersionChanged logs: a key counts while its last value is non-empty and no
+ * clearRecords came after it.
+ *
+ * With `nodes` omitted, scans every name's records at once (the registry has few text writes),
+ * and the map holds every name that ever had a Self link. RPCs refuse a filter with a list of
+ * names over long ranges, so it is one name or all of them.
+ */
+export async function linkedAgentsAtMany(
+  robinhood: PublicClient,
+  nodes: [Hex] | undefined,
+  network: SelfNetwork,
+  block: bigint,
+): Promise<Map<Hex, bigint[]>> {
+  const prefix = linkKeyPrefix(network)
+  const args = nodes ? { node: nodes[0] } : undefined
+  const texts = await logsUpTo(block, (fromBlock, toBlock) =>
+    robinhood.getLogs({ address: CONTRACTS.registry, event: textChanged, args, fromBlock, toBlock }),
+  )
+  const versions = await logsUpTo(block, (fromBlock, toBlock) =>
+    robinhood.getLogs({ address: CONTRACTS.registry, event: versionChanged, args, fromBlock, toBlock }),
+  )
+  type Step = Positioned & { node: Hex; clear: boolean; key?: string; value?: string }
+  const steps: Step[] = []
+  for (const l of texts)
+    if (l.args.node) steps.push({ blockNumber: l.blockNumber, logIndex: l.logIndex, node: l.args.node, clear: false, key: l.args.key, value: l.args.value })
+  for (const l of versions) if (l.args.node) steps.push({ blockNumber: l.blockNumber, logIndex: l.logIndex, node: l.args.node, clear: true })
+  steps.sort(byPosition)
+
+  // A Map keeps insertion order: delete + set moves a key to the end, so the end is the newest.
+  const records = new Map<Hex, Map<string, string>>()
+  for (const step of steps) {
+    const node = step.node.toLowerCase() as Hex
+    let rec = records.get(node)
+    if (step.clear) {
+      rec?.clear()
+      continue
+    }
+    if (!step.key?.startsWith(prefix) || !step.key.endsWith(']')) continue
+    if (!rec) records.set(node, (rec = new Map()))
+    rec.delete(step.key)
+    rec.set(step.key, step.value ?? '')
+  }
+  const out = new Map<Hex, bigint[]>()
+  for (const [node, rec] of records) {
+    const ids: bigint[] = []
+    for (const [key, value] of [...rec].reverse()) {
+      const id = key.slice(prefix.length, -1)
+      if (value !== '' && /^[0-9]+$/.test(id)) ids.push(BigInt(id))
+    }
+    if (ids.length) out.set(node, ids)
+  }
+  return out
+}
+
+/** The Self agents `node` linked to at `block`, newest link first. */
+export async function linkedAgentsAt(robinhood: PublicClient, node: Hex, network: SelfNetwork, block: bigint): Promise<bigint[]> {
+  return (await linkedAgentsAtMany(robinhood, [node], network, block)).get(node.toLowerCase() as Hex) ?? []
+}
+
+/**
+ * The last Celo block at or before `timestamp`. Celo makes a block a second, so the first guess
+ * is close; the bracket and binary search make it exact whatever the block time.
+ */
+export async function celoBlockAt(celo: PublicClient, timestamp: bigint): Promise<bigint> {
+  const latest = await celo.getBlock()
+  if (latest.timestamp <= timestamp) return latest.number
+  const times = new Map<bigint, bigint>([[latest.number, latest.timestamp]])
+  const timeOf = async (n: bigint) => {
+    let t = times.get(n)
+    if (t === undefined) {
+      t = (await celo.getBlock({ blockNumber: n })).timestamp
+      times.set(n, t)
+    }
+    return t
+  }
+  let guess = latest.number - (latest.timestamp - timestamp)
+  if (guess < 0n) guess = 0n
+  // Bracket: lo is at or before the time, hi after it.
+  let lo: bigint
+  let hi: bigint
+  if ((await timeOf(guess)) <= timestamp) {
+    lo = guess
+    let step = 64n
+    hi = lo + step < latest.number ? lo + step : latest.number
+    while ((await timeOf(hi)) <= timestamp) {
+      lo = hi
+      step *= 2n
+      hi = lo + step < latest.number ? lo + step : latest.number
+    }
+  } else {
+    hi = guess
+    let step = 64n
+    lo = hi > step ? hi - step : 0n
+    while ((await timeOf(lo)) > timestamp) {
+      if (lo === 0n) throw new Error(`No Celo block at or before ${timestamp}`)
+      hi = lo
+      step *= 2n
+      lo = hi > step ? hi - step : 0n
+    }
+  }
+  while (hi - lo > 1n) {
+    const mid = (lo + hi) / 2n
+    if ((await timeOf(mid)) <= timestamp) lo = mid
+    else hi = mid
+  }
+  return lo
+}
+
+/** Decode a DNS wire-format name (the registry's `names(node)`), e.g. 03joe06hoodfi03eth00. */
+function decodeDnsName(hex: Hex): string {
+  const bytes = hexToBytes(hex)
+  const utf8 = new TextDecoder()
+  const labels: string[] = []
+  let i = 0
+  while (i < bytes.length && bytes[i] !== 0) {
+    const len = bytes[i]!
+    labels.push(utf8.decode(bytes.subarray(i + 1, i + 1 + len)))
+    i += 1 + len
+  }
+  return labels.join('.')
+}
+
+/** The name nodes `wallet` held at `block`, from Transfer logs to and from it. */
+export async function walletNodesAt(robinhood: PublicClient, wallet: Address, block: bigint): Promise<Hex[]> {
+  const get = (args: { from: Address } | { to: Address }) => (fromBlock: bigint, toBlock: bigint) =>
+    robinhood.getLogs({ address: CONTRACTS.registry, event: transferEvent, args, fromBlock, toBlock })
+  const incoming = await logsUpTo(block, get({ to: wallet }))
+  const outgoing = await logsUpTo(block, get({ from: wallet }))
+  const held = new Map<bigint, boolean>()
+  for (const log of [...incoming, ...outgoing].sort(byPosition)) {
+    const { to, tokenId } = log.args
+    if (tokenId === undefined || !to) continue
+    held.set(tokenId, getAddress(to) === wallet)
+  }
+  return [...held].filter(([, isHeld]) => isHeld).map(([id]) => pad(`0x${id.toString(16)}`, { size: 32 }))
+}
+
+/** A name from its node, via the registry's `names` (set at mint, never changed). */
+async function nameOf(robinhood: PublicClient, node: Hex): Promise<string> {
+  const dns = await robinhood.readContract({ address: CONTRACTS.registry, abi: registryAbi, functionName: 'names', args: [node] })
+  return decodeDnsName(dns)
+}
+
+/**
+ * One wallet as of `block`: the names it held then, which were linked to a Self agent then, and
+ * whether that agent's proof held at `celoBlock`. Two log scans per wallet whatever it holds;
+ * Celo is read only for linked names. Never throws: a failed read is "inconclusive".
+ */
+export async function walletHumanAt(
+  deps: HumanDeps,
+  wallet: Address,
+  block: bigint,
+  celoBlock: bigint,
+  timestamp: bigint,
+  network: SelfNetwork,
+  /** Every name's Self links at `block`: `linkedAgentsAtMany` with no nodes, shared by all wallets. */
+  links: Map<Hex, bigint[]>,
+): Promise<WalletHuman> {
+  const self = SELF_AGENT_REGISTRIES[network]
+  const celo = deps.celo(network)
+  const asOf: HumanAsOf = { robinhoodBlock: block, celoBlock, timestamp }
+  const base: WalletHuman = {
+    wallet,
+    status: 'not-verified',
+    name: null,
+    reason: null,
+    nullifier: null,
+    agentId: null,
+    proofExpiresAt: null,
+    duplicateOf: null,
+    checked: [],
+  }
+  try {
+    const nodes = await walletNodesAt(deps.robinhood, wallet, block)
+    if (!nodes.length) return { ...base, reason: 'no-name' }
+    const proofBase = (name: string): HumanProof => ({
+      name, verified: false, reason: 'not-linked', network, agentId: null, owner: wallet, agentOwner: null,
+      proofExpiresAt: null, nullifier: null, linkKey: null, asOf,
+    })
+
+    let inconclusive = false
+    for (const node of nodes) {
+      const ids = links.get(node.toLowerCase() as Hex) ?? []
+      if (!ids.length) continue
+      const p = proofBase(await nameOf(deps.robinhood, node))
+      let first: HumanProof | null = null
+      for (const id of ids) {
+        const r = await checkAgent(celo, self.registry, id, p, network, celoBlock)
+        if (r.verified === true) {
+          base.checked.push(r)
+          return {
+            ...base, status: 'verified', name: r.name, reason: 'human-verified',
+            nullifier: r.nullifier, agentId: r.agentId, proofExpiresAt: r.proofExpiresAt,
+          }
+        }
+        if (r.verified === 'inconclusive') inconclusive = true
+        first ??= r
+      }
+      base.checked.push(first!)
+    }
+    if (inconclusive) {
+      const r = base.checked.find((p) => p.verified === 'inconclusive')
+      return { ...base, status: 'inconclusive', reason: 'read-failed', ...(r?.detail ? { detail: r.detail } : {}) }
+    }
+    if (base.checked.length) {
+      const best = [...base.checked].sort((a, b) => REASON_RANK[a.reason] - REASON_RANK[b.reason])[0]!
+      return { ...base, reason: best.reason, agentId: best.agentId }
+    }
+    // No name it held was linked. Say whether it had an agent to link.
+    const keyed = await celo.readContract({
+      address: self.registry, abi: selfRegistryAbi, functionName: 'getAgentId',
+      args: [pad(wallet, { size: 32 })], blockNumber: celoBlock,
+    })
+    return { ...base, reason: keyed === 0n ? 'no-agent' : 'not-linked', agentId: keyed === 0n ? null : String(keyed) }
+  } catch (e) {
+    return { ...base, status: 'inconclusive', reason: 'read-failed', detail: message(e) }
+  }
+}
+
+async function checkHumanProofAt(
+  deps: HumanDeps,
+  node: Hex,
+  block: bigint,
+  celoBlockGiven: bigint | undefined,
+  opts: HumanCheckOptions,
+  out: HumanProof,
+  done: (verified: HumanProof['verified'], reason: HumanProofReason, detail?: string) => HumanProof,
+): Promise<HumanProof> {
+  const network = out.network
+  const self = SELF_AGENT_REGISTRIES[network]
+  const celo = deps.celo(network)
+  try {
+    const { timestamp } = await deps.robinhood.getBlock({ blockNumber: block })
+    const celoBlock = celoBlockGiven ?? (await celoBlockAt(celo, timestamp))
+    out.asOf = { robinhoodBlock: block, celoBlock, timestamp }
+
+    const owner = await nameOwnerAt(deps.robinhood, node, block)
+    if (!owner) return done(false, 'not-registered')
+    out.owner = owner
+
+    const only =
+      opts.agentId !== undefined
+        ? [BigInt(String(opts.agentId))]
+        : opts.agentIds !== undefined
+          ? [...new Set(opts.agentIds.map((id) => BigInt(String(id))))].filter((id) => id !== 0n)
+          : undefined
+    if (only && !only.length) return done(false, 'no-agent')
+
+    let linked = await linkedAgentsAt(deps.robinhood, node, network, block)
+    if (only) linked = linked.filter((id) => only.includes(id))
+    if (!linked.length) {
+      // Not linked then. Name the agent it would have linked, when there is one.
+      let candidate = only?.[0]
+      if (candidate === undefined) {
+        const keyed = await celo.readContract({
+          address: self.registry,
+          abi: selfRegistryAbi,
+          functionName: 'getAgentId',
+          args: [pad(owner, { size: 32 })],
+          blockNumber: celoBlock,
+        })
+        if (keyed === 0n) return done(false, 'no-agent')
+        candidate = keyed
+      }
+      out.agentId = String(candidate)
+      out.linkKey = selfAgentLinkKey(candidate, network)
+      return done(false, 'not-linked')
+    }
+
+    let first: HumanProof | null = null
+    for (const id of linked) {
+      const r = await checkAgent(celo, self.registry, id, out, network, celoBlock)
+      if (r.verified === true || r.verified === 'inconclusive') return r
+      first ??= r
+    }
+    return first!
+  } catch (e) {
+    return done('inconclusive', 'read-failed', message(e))
   }
 }
 

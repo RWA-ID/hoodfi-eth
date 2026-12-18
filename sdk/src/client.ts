@@ -36,6 +36,9 @@ import {
   mapLimit,
   walletAgents,
   walletHuman,
+  celoBlockAt,
+  linkedAgentsAtMany,
+  walletHumanAt,
 } from './human.js'
 import { type NameStatus, STATUS_TEXT, checkHoodfiName, checkLabel, fullName, tierOf } from './labels.js'
 
@@ -529,7 +532,12 @@ export function createHoodfiClient(options: HoodfiClientOptions = {}): HoodfiCli
 
   async function checkHuman(name: string, opts: HumanCheckOptions = {}): Promise<HumanProof> {
     const checked = requireName(name)
-    return checkHumanProof(humanDeps, checked.name, opts)
+    try {
+      return await checkHumanProof(humanDeps, checked.name, opts)
+    } catch (cause) {
+      // Read failures come back as "inconclusive"; only a bad option throws.
+      throw new HoodfiError('INVALID_NAME', (cause as Error).message, { cause })
+    }
   }
 
   async function humansFor(wallets: string[], opts: HumansForOptions = {}): Promise<WalletHuman[]> {
@@ -537,6 +545,30 @@ export function createHoodfiClient(options: HoodfiClientOptions = {}): HoodfiCli
     const { concurrency = 4, onProgress, ...checkOpts } = opts
     const seen = new Set<string>()
     let done = 0
+    // As of a past block: find the matching Celo block once, for every wallet.
+    type AsOf = { block: bigint; celoBlock: bigint; timestamp: bigint; links: Map<Hex, bigint[]> }
+    let asOf: Promise<AsOf | Error> | undefined
+    if (checkOpts.blockNumber !== undefined) {
+      let block: bigint
+      let celoGiven: bigint | undefined
+      try {
+        block = BigInt(checkOpts.blockNumber)
+        celoGiven = checkOpts.celoBlockNumber === undefined ? undefined : BigInt(checkOpts.celoBlockNumber)
+        if (block < 0n || (celoGiven !== undefined && celoGiven < 0n)) throw new Error()
+      } catch {
+        throw new HoodfiError('INVALID_NAME', 'blockNumber and celoBlockNumber must be block numbers.')
+      }
+      const find = async (): Promise<AsOf> => {
+        const { timestamp } = await client.getBlock({ blockNumber: block })
+        const network = checkOpts.network ?? 'celo'
+        const celoBlock = celoGiven ?? (await celoBlockAt(celoFor(network), timestamp))
+        // Every name's links at that block, read once for all the wallets.
+        const links = await linkedAgentsAtMany(client, undefined, network, block)
+        return { block, celoBlock, timestamp, links }
+      }
+      // A failure here makes every wallet inconclusive, never not-verified.
+      asOf = find().catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
+    }
     const results = await mapLimit(wallets, concurrency, async (raw): Promise<WalletHuman> => {
       const blank: WalletHuman = {
         wallet: String(raw), status: 'invalid', name: null, reason: 'invalid-address', nullifier: null,
@@ -549,6 +581,15 @@ export function createHoodfiClient(options: HoodfiClientOptions = {}): HoodfiCli
         if (seen.has(wallet)) r = { ...blank, wallet, reason: 'repeated-wallet' }
         else {
           seen.add(wallet)
+          if (asOf) {
+            // As of a past block: what it held then, from logs; no Self API (it only knows now).
+            const at = await asOf
+            r = at instanceof Error
+              ? { ...blank, wallet, status: 'inconclusive', reason: 'read-failed', detail: at.message }
+              : await walletHumanAt(humanDeps, wallet, at.block, at.celoBlock, at.timestamp, checkOpts.network ?? 'celo', at.links)
+            onProgress?.(++done, wallets.length)
+            return r
+          }
           // One agent lookup per wallet, not per name: every name it holds shares its owner.
           const network = checkOpts.network ?? 'celo'
           let agents: Promise<{ ids: bigint[]; complete: boolean } | null> | undefined

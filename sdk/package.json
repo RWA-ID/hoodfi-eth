@@ -1,6 +1,6 @@
 {
   "name": "@hoodfi/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Resolve, reverse-look-up and register *.hoodfi.eth names on Robinhood Chain, and check which are backed by a verified human (Self). Typed, keyless, viem-based.",
   "type": "module",
   "main": "./dist/index.js",

@@ -26,6 +26,7 @@ export {
   type HumanProof,
   type HumanProofReason,
   type HumanCheckOptions,
+  type HumanAsOf,
   type WalletHuman,
   type WalletHumanStatus,
 } from './human.js'
