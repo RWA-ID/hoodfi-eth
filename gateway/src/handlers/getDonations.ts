@@ -1,14 +1,6 @@
-import { parseAbiItem } from 'viem'
-
-import { type Env, envVar, envVarOptional } from '../env'
-import { mainnetClient } from '../rpc'
-
-const donatedEvent = parseAbiItem(
-  'event Donated(address indexed donor, uint256 numYears, uint256 ethPaid, uint256 newExpiry, uint256 creditsTotal, uint256 totalYears)'
-)
-
-/** HoodfiDonations v2 deploy block — nothing before it can hold a donation. */
-const DEFAULT_DEPLOY_BLOCK = 25698544n
+import { type Env } from '../env'
+import { readLogs } from '../logIndex'
+import { donationsSource } from '../logSources'
 
 /**
  * The donation ledger, read from mainnet logs.
@@ -23,25 +15,17 @@ const DEFAULT_DEPLOY_BLOCK = 25698544n
  * Etherscan by anyone who doesn't want to take our word for it.
  */
 export async function getDonations(env: Env): Promise<Response> {
-  const address = envVar('DONATIONS_ADDRESS', env)
-  const configured = envVarOptional('DONATIONS_DEPLOY_BLOCK', env)
-  const fromBlock = configured ? BigInt(configured) : DEFAULT_DEPLOY_BLOCK
-
   try {
-    const logs = await mainnetClient(env).getLogs({
-      address,
-      event: donatedEvent,
-      fromBlock,
-      toBlock: 'latest',
-    })
+    // From the KV index plus the blocks since. See ../logIndex.ts.
+    const logs = await readLogs(donationsSource(env), env.LOG_INDEX)
 
     const donations = logs.map((log) => ({
-      donor: log.args.donor,
-      numYears: String(log.args.numYears ?? 0n),
-      ethPaid: String(log.args.ethPaid ?? 0n),
-      totalYears: String(log.args.totalYears ?? 0n),
-      txHash: log.transactionHash,
-      blockNumber: String(log.blockNumber),
+      donor: log.a.donor,
+      numYears: log.a.numYears,
+      ethPaid: log.a.ethPaid,
+      totalYears: log.a.totalYears,
+      txHash: log.tx,
+      blockNumber: log.b,
     }))
 
     return Response.json(

@@ -40,6 +40,26 @@ export function robinhoodClient(env: Env) {
   })
 }
 
+/**
+ * Robinhood Chain on the public endpoints only, for wide eth_getLogs.
+ *
+ * The public RPC allows 9M-block log ranges; the dedicated (Alchemy) one is capped at 10,000
+ * blocks from 2027-02-01, which on this chain is ~18 minutes. Wide reads happen only when a
+ * log index is built or has fallen behind (see logIndex.ts), so the public RPC's per-IP
+ * rate limit is paid rarely.
+ */
+export function robinhoodBulkClient() {
+  return createPublicClient({
+    chain: robinhoodChain,
+    transport: fallback(
+      [DEFAULT_ROBINHOOD_RPC, FALLBACK_ROBINHOOD_RPC].map((url) =>
+        http(url, { retryCount: 4, retryDelay: 1_000, timeout: 15_000 })
+      ),
+      { rank: false }
+    ),
+  })
+}
+
 /** CORS-safe public mainnet endpoint. Serves eth_call fine; refuses archive getLogs. */
 const PUBLIC_MAINNET_RPC = 'https://ethereum-rpc.publicnode.com'
 

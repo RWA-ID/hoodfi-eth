@@ -1,15 +1,8 @@
-import { isAddress, parseAbiItem } from 'viem'
+import { isAddress } from 'viem'
 
-import { type Env, envVarOptional } from '../env'
-import { robinhoodClient } from '../rpc'
-import { getLogsInWindows } from '../logs'
-
-const registrationEvent = parseAbiItem(
-  'event PartnerRegistration(address indexed partner, address indexed buyer, bytes32 indexed node, string label, uint256 pricePaid, uint256 baseFee, uint256 partnerShare, uint256 platformCut)'
-)
-
-/** HoodfiPartnerRouter deploy block — nothing before it can hold a sale. */
-const DEFAULT_DEPLOY_BLOCK = 68081151n
+import { type Env } from '../env'
+import { readLogs } from '../logIndex'
+import { partnerSalesSource } from '../logSources'
 
 /**
  * A partner's sales, read from the router's own logs.
@@ -20,8 +13,7 @@ const DEFAULT_DEPLOY_BLOCK = 68081151n
  * with a duplicated `access-control-allow-origin: *,*` that every browser rejects, so a
  * page cannot read these logs directly however the key is handled.
  *
- * `partner` is an indexed topic, so this filters at the node rather than pulling every
- * sale and discarding most of it. Every row carries its transaction hash: the dashboard's
+ * Sales are few, so every sale is indexed once and filtered here. Every row carries its transaction hash: the dashboard's
  * numbers are the partner's to verify on the explorer, not ours to assert.
  */
 export async function getPartnerSales(partner: string, env: Env): Promise<Response> {
@@ -29,35 +21,25 @@ export async function getPartnerSales(partner: string, env: Env): Promise<Respon
     return Response.json({ message: 'Not an address' }, { status: 400 })
   }
 
-  const router = envVarOptional('PARTNER_ROUTER_ADDRESS', env)
-  if (!router) {
+  const source = partnerSalesSource(env)
+  if (!source) {
     return Response.json({ message: 'Partner router not configured' }, { status: 503 })
   }
-  const configured = envVarOptional('PARTNER_ROUTER_DEPLOY_BLOCK', env)
-  const fromBlock = configured ? BigInt(configured) : DEFAULT_DEPLOY_BLOCK
 
   try {
-    // Windowed: the RPC caps a log query at 10M blocks. See ../logs.ts.
-    const client = robinhoodClient(env)
-    const logs = await getLogsInWindows(client, fromBlock, (from, to) =>
-      client.getLogs({
-        address: router as `0x${string}`,
-        event: registrationEvent,
-        args: { partner: partner as `0x${string}` },
-        fromBlock: from,
-        toBlock: to,
-      })
-    )
-
-    const sales = logs.map((log) => ({
-      label: log.args.label ?? '',
-      buyer: log.args.buyer,
-      pricePaid: String(log.args.pricePaid ?? 0n),
-      baseFee: String(log.args.baseFee ?? 0n),
-      partnerShare: String(log.args.partnerShare ?? 0n),
-      txHash: log.transactionHash,
-      blockNumber: String(log.blockNumber),
-    }))
+    // Every sale, from the KV index plus the blocks since. See ../logIndex.ts.
+    const logs = await readLogs(source, env.LOG_INDEX)
+    const sales = logs
+      .filter((log) => log.a.partner.toLowerCase() === partner.toLowerCase())
+      .map((log) => ({
+        label: log.a.label,
+        buyer: log.a.buyer,
+        pricePaid: log.a.pricePaid,
+        baseFee: log.a.baseFee,
+        partnerShare: log.a.partnerShare,
+        txHash: log.tx,
+        blockNumber: log.b,
+      }))
 
     // Totals here rather than in the browser so the dashboard cannot disagree with the
     // rows it is showing — one pass over one array, computed once.

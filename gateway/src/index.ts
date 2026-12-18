@@ -17,6 +17,7 @@ import { postEvent } from './handlers/postEvent'
 import { postPartner } from './handlers/postPartner'
 import { postRpc } from './handlers/postRpc'
 import { postSite, postSiteConfirm, sweepUnpaidSites } from './handlers/postSite'
+import { refreshLogIndexes } from './logSources'
 
 const app = new Hono<{ Bindings: Env }>()
 
@@ -118,12 +119,21 @@ app.post('/site/:path/confirm', async (c) =>
  * configured against a worker that has none fails silently — the schedule fires, finds
  * nothing to call, and unpaid pins accumulate forever with nothing to show it.
  */
+/** Must match the 5-minute entry in wrangler.toml [triggers]. */
+const LOG_INDEX_CRON = '*/5 * * * *'
+
 export default {
   fetch: app.fetch,
   // Typed structurally rather than with ScheduledController/ExecutionContext, because
   // @cloudflare/workers-types is not a dependency here and adding one for three names
   // this file uses once would be the tail wagging the dog.
-  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+  async scheduled(event: { cron?: string }, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    // Every 5 minutes: top up the log indexes, so requests read a few thousand new blocks
+    // at most (see logIndex.ts). The daily trigger sweeps unpaid pins.
+    if (event.cron === LOG_INDEX_CRON) {
+      ctx.waitUntil(refreshLogIndexes(env).then((r) => console.log('log indexes:', JSON.stringify(r))))
+      return
+    }
     ctx.waitUntil(
       sweepUnpaidSites(env).then(({ checked, removed }) => {
         console.log(`sweep: checked ${checked} unpaid pins, removed ${removed}`)

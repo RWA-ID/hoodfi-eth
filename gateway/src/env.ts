@@ -1,5 +1,7 @@
 import type { Hex } from 'viem'
 
+import type { KvLike } from './logIndex'
+
 export interface Env {
   /** Gateway signer key — must match HoodfiL1Resolver.signer() on mainnet. */
   SIGNER_PRIVATE_KEY: Hex
@@ -41,6 +43,11 @@ export interface Env {
    * Resend and is rejected.
    */
   PARTNER_FROM?: string
+  /**
+   * KV holding the event-log indexes (logIndex.ts): registry transfers, partner sales and
+   * donations. Without it every read goes back to the deploy block, as before.
+   */
+  LOG_INDEX?: KvLike
 }
 
 /** Minimal shape of Cloudflare's Analytics Engine binding. */

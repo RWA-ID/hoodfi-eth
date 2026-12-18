@@ -10,22 +10,16 @@ import {
 } from 'viem'
 
 import { type Env, envVar } from '../env'
-import { getLogsInWindows } from '../logs'
+import { readLogs } from '../logIndex'
+import { transfersSource } from '../logSources'
 import { mainnetClient, robinhoodClient } from '../rpc'
 import { dnsDecodeName } from '../ccip-read/utils'
-
-/** The L2Registry's deploy block on Robinhood Chain — no Transfer can predate it. */
-const REGISTRY_DEPLOY_BLOCK = 15164296n
 
 /** Multicall3, at its canonical address — verified deployed on Robinhood Chain. */
 const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11' as const
 
 /** Short: names change hands, and a buyer must not be labelled with the seller's name for long. */
 const CACHE_SECONDS = 60
-
-const transferEvent = parseAbiItem(
-  'event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)'
-)
 
 const registryAbi = parseAbi([
   'function ownerOf(uint256 tokenId) view returns (address)',
@@ -103,22 +97,10 @@ export async function getOwnerNames(
 
   let names: OwnedName[]
   try {
-    // Windowed: the RPC caps a log query at 10M blocks. See ../logs.ts.
-    const logs = await getLogsInWindows(client, REGISTRY_DEPLOY_BLOCK, (fromBlock, toBlock) =>
-      client.getLogs({
-        address: registry,
-        event: transferEvent,
-        args: { to: owner },
-        fromBlock,
-        toBlock,
-      })
-    )
+    // Every Transfer, from the KV index plus the blocks since. See ../logIndex.ts.
+    const logs = await readLogs(transfersSource(env), env.LOG_INDEX)
     const tokenIds = [
-      ...new Set(
-        logs
-          .map((log) => log.args.tokenId)
-          .filter((id): id is bigint => id !== undefined)
-      ),
+      ...new Set(logs.filter((log) => log.a.to.toLowerCase() === owner.toLowerCase()).map((log) => BigInt(log.a.tokenId))),
     ]
     names = await readOwned(client, registry, owner, tokenIds)
   } catch (error) {

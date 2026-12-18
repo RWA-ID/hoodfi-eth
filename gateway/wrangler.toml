@@ -69,5 +69,14 @@ PARTNER_FROM = "HoodFi Names <partners@hoodfi.name>"
 # someone has to see the finished site before buying it — so abandoned drafts have to be
 # cleaned up by something. Only touches pins this worker made, marked unpaid, older than
 # a day; see sweepUnpaidSites.
+# Every 5 minutes: top up the event-log indexes in LOG_INDEX (src/logIndex.ts), so no
+# request reads a chain's whole history. Alchemy caps eth_getLogs at 10,000 blocks from
+# 2027-02-01; 5 minutes of Robinhood Chain is ~2,800 blocks. The string must match
+# LOG_INDEX_CRON in src/index.ts.
 [triggers]
-crons = ["10 3 * * *"]
+crons = ["10 3 * * *", "*/5 * * * *"]
+
+# Event-log indexes: registry transfers, partner sales, donations. See src/logIndex.ts.
+[[kv_namespaces]]
+binding = "LOG_INDEX"
+id = "b046177942e7444988fb28c3ef4d4888"
