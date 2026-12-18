@@ -1,6 +1,6 @@
 {
   "name": "@hoodfi/humans",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Allowlist only verified humans: check wallets for a human-verified hoodfi name (Self Agent ID), one spot per person, and export a Merkle root for your mint contract.",
   "type": "module",
   "bin": { "hoodfi-humans": "dist/cli.js" },
