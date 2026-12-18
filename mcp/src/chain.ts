@@ -70,3 +70,22 @@ export function robinhoodClient(env: Env) {
 }
 
 export type RobinhoodClient = ReturnType<typeof robinhoodClient>
+
+/**
+ * Robinhood Chain on the public endpoints only, for eth_getLogs over wide ranges.
+ *
+ * The dedicated (Alchemy) endpoint caps eth_getLogs at 10,000 blocks from 2027-02-01
+ * (~18 minutes on this chain); the public RPC allows 10M. A read that fails here must
+ * degrade (a warning), never block the caller.
+ */
+export function robinhoodLogsClient() {
+  return createPublicClient({
+    chain: robinhoodChain,
+    transport: fallback(
+      [DEFAULT_ROBINHOOD_RPC, FALLBACK_ROBINHOOD_RPC].map((url) =>
+        http(url, { retryCount: 3, retryDelay: 500, timeout: 8_000 })
+      ),
+      { rank: false }
+    ),
+  })
+}

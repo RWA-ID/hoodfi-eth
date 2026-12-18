@@ -37,6 +37,12 @@ assert.equal(send._meta?.ui?.resourceUri, 'ui://hoodfi/action-card-v2.html')
 ok(`listed with the card (${tools.length} tools)`)
 
 const resolved = (await call('hoodfi_resolve_name', { name: 'founder' })).data
+// The recent-change check reads 1.8M blocks of logs: that has to succeed, not degrade to a warning.
+{
+  const r = await call('hoodfi_prepare_send', { name: 'founder', chain: 'robinhood', amount: '0.01' })
+  assert.ok(!JSON.stringify(r).includes("Couldn't check"), 'recent-change log read failed')
+  ok('the recent-change check reads its logs (no "couldn\'t check" warning)')
+}
 const eth = await call('hoodfi_prepare_send', { name: 'founder', chain: 'ethereum', amount: '0.01' })
 assert.ok(!eth.isError, eth.text)
 assert.deepEqual(eth.data.paybox_request_transfer, { chain: 'eip155:1', to: resolved.addresses.mainnet, amount: '10000000000000000', token: null })

@@ -1,7 +1,7 @@
 import { type Address, type Hex, erc20Abi, getAddress, namehash, parseAbiItem, parseUnits } from 'viem'
 
 import { type Card } from './card'
-import { ETH_COIN_TYPE, ROBINHOOD_COIN_TYPE, robinhoodClient } from './chain'
+import { ETH_COIN_TYPE, ROBINHOOD_COIN_TYPE, robinhoodClient, robinhoodLogsClient } from './chain'
 import { BTC_COIN_TYPE, COINS, SOL_COIN_TYPE, XRP_COIN_TYPE } from './coins'
 import { registryAbi } from './contracts'
 import { type Env, envVar } from './env'
@@ -159,11 +159,13 @@ export async function prepareSend(args: Record<string, unknown>, env: Env) {
   if (!pick.ok) throw new ToolError(pick.error)
   const { address, warnings } = pick
   try {
-    const latest = await client.getBlockNumber()
+    // Public RPC: 1.8M blocks is far over the dedicated endpoint's 10,000-block getLogs cap.
+    const logs = robinhoodLogsClient()
+    const latest = await logs.getBlockNumber()
     const fromBlock = latest > RECENT_BLOCKS ? latest - RECENT_BLOCKS : 0n
     const [changed, moved] = await Promise.all([
-      client.getLogs({ address: registry, event: ADDRESS_CHANGED, args: { node }, fromBlock, toBlock: latest }),
-      client.getLogs({ address: registry, event: TRANSFER, args: { tokenId: BigInt(node) }, fromBlock, toBlock: latest }),
+      logs.getLogs({ address: registry, event: ADDRESS_CHANGED, args: { node }, fromBlock, toBlock: latest }),
+      logs.getLogs({ address: registry, event: TRANSFER, args: { tokenId: BigInt(node) }, fromBlock, toBlock: latest }),
     ])
     // Judged per transaction: the mint's own transaction (its address records, a
     // partner sale's handover) is neither, anything after it is. See recent-changes.ts.
