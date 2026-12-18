@@ -19,6 +19,9 @@ const DONATIONS_DEPLOY_BLOCK = 25698544n
 const transferEvent = parseAbiItem(
   'event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)'
 )
+const addressChangedEvent = parseAbiItem(
+  'event AddressChanged(bytes32 indexed node, uint256 coinType, bytes newAddress)'
+)
 const registrationEvent = parseAbiItem(
   'event PartnerRegistration(address indexed partner, address indexed buyer, bytes32 indexed node, string label, uint256 pricePaid, uint256 baseFee, uint256 partnerShare, uint256 platformCut)'
 )
@@ -32,7 +35,10 @@ function stored(log: Log, a: Record<string, string>): StoredLog {
   return { b: String(log.blockNumber ?? 0n), i: log.logIndex ?? 0, tx: log.transactionHash ?? '', a }
 }
 
-/** Every Transfer on the hoodfi registry: who received which name. */
+/**
+ * Every Transfer on the hoodfi registry: who received which name. Also read by the MCP
+ * worker; keep the key and the shape of `a` in step with hoodfi-eth/mcp/src/logSources.ts.
+ */
 export function transfersSource(env: Env): LogSource {
   const registry = envVar('L2_REGISTRY_ADDRESS', env) as Address
   const keyed = robinhoodClient(env)
@@ -43,6 +49,31 @@ export function transfersSource(env: Env): LogSource {
     )
   return {
     key: `logs:transfers:${registry.toLowerCase()}:v1`,
+    fromBlock: REGISTRY_DEPLOY_BLOCK,
+    confirmations: 200n,
+    latest: () => keyed.getBlockNumber(),
+    tail: read(keyed),
+    tailWindow: DEDICATED_WINDOW,
+    bulk: read(bulk as unknown as typeof keyed),
+    bulkWindow: ROBINHOOD_PUBLIC_WINDOW,
+  }
+}
+
+/**
+ * Every address-record change on the registry. Read by the MCP worker (same KV
+ * namespace) to warn when a name's address changed recently; keep the key and the
+ * shape of `a` in step with hoodfi-eth/mcp/src/logSources.ts.
+ */
+export function addressChangesSource(env: Env): LogSource {
+  const registry = envVar('L2_REGISTRY_ADDRESS', env) as Address
+  const keyed = robinhoodClient(env)
+  const bulk = robinhoodBulkClient()
+  const read = (client: typeof keyed) => async (fromBlock: bigint, toBlock: bigint) =>
+    (await client.getLogs({ address: registry, event: addressChangedEvent, fromBlock, toBlock })).map((l) =>
+      stored(l, { node: l.args.node ?? '', coinType: String(l.args.coinType ?? 0n) })
+    )
+  return {
+    key: `logs:address-changes:${registry.toLowerCase()}:v1`,
     fromBlock: REGISTRY_DEPLOY_BLOCK,
     confirmations: 200n,
     latest: () => keyed.getBlockNumber(),
@@ -113,6 +144,7 @@ export function donationsSource(env: Env): LogSource {
 export async function refreshLogIndexes(env: Env): Promise<Record<string, string>> {
   const sources: [string, () => LogSource | null][] = [
     ['transfers', () => transfersSource(env)],
+    ['address-changes', () => addressChangesSource(env)],
     ['partner-sales', () => partnerSalesSource(env)],
     ['donations', () => donationsSource(env)],
   ]

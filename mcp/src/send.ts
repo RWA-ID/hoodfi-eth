@@ -1,12 +1,14 @@
-import { type Address, type Hex, erc20Abi, getAddress, namehash, parseAbiItem, parseUnits } from 'viem'
+import { type Address, type Hex, erc20Abi, getAddress, namehash, parseUnits } from 'viem'
 
 import { type Card } from './card'
-import { ETH_COIN_TYPE, ROBINHOOD_COIN_TYPE, robinhoodClient, robinhoodLogsClient } from './chain'
+import { ETH_COIN_TYPE, ROBINHOOD_COIN_TYPE, robinhoodClient } from './chain'
 import { BTC_COIN_TYPE, COINS, SOL_COIN_TYPE, XRP_COIN_TYPE } from './coins'
 import { registryAbi } from './contracts'
 import { type Env, envVar } from './env'
 import { ToolError } from './errors'
 import { nameLink, requireHoodfiName } from './agent-tools'
+import { readLogs } from './logIndex'
+import { addressChangesSource, transfersSource } from './logSources'
 import { recentChange } from './recent-changes'
 import { pickRecord } from './send-record'
 import { resolveSendToken } from './send-token'
@@ -50,8 +52,6 @@ export type SendChain = keyof typeof SEND_CHAINS
  * topic-filtered getLogs over this range answers in well under a second.
  */
 const RECENT_BLOCKS = 1_800_000n
-const ADDRESS_CHANGED = parseAbiItem('event AddressChanged(bytes32 indexed node, uint256 coinType, bytes newAddress)')
-const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)')
 
 export const SEND_TOOL = {
   name: 'hoodfi_prepare_send',
@@ -159,14 +159,22 @@ export async function prepareSend(args: Record<string, unknown>, env: Env) {
   if (!pick.ok) throw new ToolError(pick.error)
   const { address, warnings } = pick
   try {
-    // Public RPC: 1.8M blocks is far over the dedicated endpoint's 10,000-block getLogs cap.
-    const logs = robinhoodLogsClient()
-    const latest = await logs.getBlockNumber()
-    const fromBlock = latest > RECENT_BLOCKS ? latest - RECENT_BLOCKS : 0n
-    const [changed, moved] = await Promise.all([
-      logs.getLogs({ address: registry, event: ADDRESS_CHANGED, args: { node }, fromBlock, toBlock: latest }),
-      logs.getLogs({ address: registry, event: TRANSFER, args: { tokenId: BigInt(node) }, fromBlock, toBlock: latest }),
+    // From the log indexes hoodfi-gateway keeps in KV, plus the blocks since: 1.8M blocks
+    // is far over the dedicated endpoint's 10,000-block getLogs cap. See logIndex.ts.
+    const [transfers, addressChanges] = await Promise.all([
+      readLogs(transfersSource(env), env.LOG_INDEX),
+      readLogs(addressChangesSource(env), env.LOG_INDEX),
     ])
+    const latest = await client.getBlockNumber()
+    const fromBlock = latest > RECENT_BLOCKS ? latest - RECENT_BLOCKS : 0n
+    const recentLog = (l: { b: string }) => BigInt(l.b) >= fromBlock
+    const tokenId = String(BigInt(node))
+    const moved = transfers
+      .filter((l) => l.a.tokenId === tokenId && recentLog(l))
+      .map((l) => ({ transactionHash: l.tx, args: { from: l.a.from ?? '' } }))
+    const changed = addressChanges
+      .filter((l) => (l.a.node ?? '').toLowerCase() === node.toLowerCase() && recentLog(l))
+      .map((l) => ({ transactionHash: l.tx, args: { coinType: BigInt(l.a.coinType ?? '0') } }))
     // Judged per transaction: the mint's own transaction (its address records, a
     // partner sale's handover) is neither, anything after it is. See recent-changes.ts.
     const recent = recentChange(moved, changed, c.coinType)

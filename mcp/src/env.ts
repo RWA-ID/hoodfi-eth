@@ -1,3 +1,4 @@
+import type { KvLike } from './logIndex'
 import type { Hex } from 'viem'
 
 export interface Env {
@@ -15,6 +16,8 @@ export interface Env {
   OPENSEA_API_KEY?: string
   /** Service binding to hoodfi-gateway: a wallet's names (GET /owner/:address/names). */
   GATEWAY?: { fetch: (request: Request) => Promise<Response> }
+  /** hoodfi-gateway's event-log indexes (shared KV, written by its cron). See logIndex.ts. */
+  LOG_INDEX?: KvLike
 }
 
 /**
