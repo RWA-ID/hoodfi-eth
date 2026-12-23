@@ -80,3 +80,17 @@ crons = ["10 3 * * *", "*/5 * * * *"]
 [[kv_namespaces]]
 binding = "LOG_INDEX"
 id = "b046177942e7444988fb28c3ef4d4888"
+
+# Limits on /rpc (src/handlers/postRpc.ts), counted in JSON-RPC calls, not HTTP requests.
+# Cloudflare counts per location, approximately, so these bound a runaway caller rather
+# than meter one. The whole gateway normally serves ~8,000 requests a DAY.
+[[ratelimits]]
+name = "RPC_CALLER_LIMIT"
+namespace_id = "46630001"
+simple = { limit = 300, period = 60 }
+
+# All callers together, on the paid key. Past this /rpc uses the public endpoints.
+[[ratelimits]]
+name = "RPC_KEY_LIMIT"
+namespace_id = "46630002"
+simple = { limit = 3000, period = 60 }

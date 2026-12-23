@@ -48,6 +48,15 @@ export interface Env {
    * donations. Without it every read goes back to the deploy block, as before.
    */
   LOG_INDEX?: KvLike
+  /** Per-caller limit on /rpc. Unset (local runs) means no limit. */
+  RPC_CALLER_LIMIT?: RateLimiter
+  /** Limit on /rpc's use of the dedicated, billed RPC, across all callers. */
+  RPC_KEY_LIMIT?: RateLimiter
+}
+
+/** Minimal shape of Cloudflare's rate limiting binding. */
+export interface RateLimiter {
+  limit(options: { key: string; delta?: number }): Promise<{ success: boolean }>
 }
 
 /** Minimal shape of Cloudflare's Analytics Engine binding. */
