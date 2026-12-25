@@ -105,7 +105,7 @@ function byPosition(x: StoredLog, y: StoredLog): number {
   return bx === by ? ix - iy : bx < by ? -1 : 1
 }
 
-function isStored(v: unknown): v is StoredIndex {
+export function isStored(v: unknown): v is StoredIndex {
   const s = v as StoredIndex
   return !!s && s.v === 1 && typeof s.to === 'string' && /^[0-9]+$/.test(s.to) && Array.isArray(s.logs)
 }

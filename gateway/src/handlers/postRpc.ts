@@ -1,5 +1,6 @@
 import { DEFAULT_ROBINHOOD_RPC, FALLBACK_ROBINHOOD_RPC } from '../chains'
 import { type Env, type RateLimiter, envVarOptional } from '../env'
+import { wideTransferLogs } from '../transferLogs'
 
 /**
  * Browser-side JSON-RPC proxy for Robinhood Chain.
@@ -120,7 +121,7 @@ function originAllowed(origin: string | null): boolean {
   return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
 }
 
-type RpcCall = { id?: unknown; method?: unknown }
+type RpcCall = { id?: unknown; method?: unknown; params?: unknown }
 
 function rpcError(id: unknown, code: number, message: string) {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }
@@ -195,6 +196,17 @@ export async function postRpc(request: Request, env: Env): Promise<Response> {
       status: 429,
       headers: { 'retry-after': '60' },
     })
+  }
+
+  // The site's own wide log reads, which no upstream reliably answers. See transferLogs.ts.
+  if (!Array.isArray(parsed) && calls[0]!.method === 'eth_getLogs') {
+    try {
+      const logs = await wideTransferLogs(calls[0]!.params, env)
+      if (logs) return Response.json({ jsonrpc: '2.0', id: calls[0]!.id ?? null, result: logs })
+    } catch {
+      // Not logged raw: a viem error carries the keyed URL. Upstream gets its chance below.
+      console.error('transfer index read failed, trying upstream')
+    }
   }
 
   // The paid key has a ceiling of its own, across all callers, because a caller with many
