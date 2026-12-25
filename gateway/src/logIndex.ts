@@ -65,8 +65,15 @@ export interface LogSource {
   bulkWindow: bigint
 }
 
-/** A gap of up to this many tail windows is read on the dedicated client; wider goes to bulk. */
-const MAX_TAIL_CALLS = 3n
+/**
+ * A gap of up to this many tail windows is read on the dedicated client; wider goes to bulk.
+ * 300,000 blocks is ~9 hours of Robinhood Chain. At 3 windows (~50 minutes), an outage of the
+ * dedicated RPC on 2026-12-25 left every index to the public RPC, which blocks Workers, so
+ * none could recover once the dedicated one was back.
+ */
+const MAX_TAIL_CALLS = 30n
+/** A catch-up of more tail windows than this is written back by the request that made it. */
+const PERSIST_AFTER_CALLS = 3n
 
 /** Windows read at once: public RPCs rate-limit per IP. */
 const CONCURRENCY = 4
@@ -118,10 +125,11 @@ export async function readLogs(
   const base = stored?.logs ?? []
 
   let fresh: StoredLog[] = []
-  let wide = false
+  let caughtUp = false
   if (start <= latest) {
     const gap = latest - start + 1n
-    wide = gap > source.tailWindow * MAX_TAIL_CALLS
+    const wide = !stored || gap > source.tailWindow * MAX_TAIL_CALLS
+    caughtUp = wide || gap > source.tailWindow * PERSIST_AFTER_CALLS
     fresh = wide
       ? await inWindows(source.bulk, start, latest, source.bulkWindow)
       : await inWindows(source.tail, start, latest, source.tailWindow)
@@ -138,7 +146,7 @@ export async function readLogs(
     })
     .sort(byPosition)
 
-  if (kv && (opts.persist || wide)) {
+  if (kv && (opts.persist || caughtUp)) {
     const before = stored ? BigInt(stored.to) : source.fromBlock - 1n
     const safe = latest - source.confirmations
     if (safe > before) {

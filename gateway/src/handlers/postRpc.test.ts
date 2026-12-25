@@ -96,6 +96,28 @@ describe('/rpc', () => {
     expect(hits.map((h) => h.url)).toEqual(['https://rpc.mainnet.chain.robinhood.com', KEYED])
   })
 
+  test('a refused key or a bot challenge moves on to the next RPC', async () => {
+    for (const status of [401, 403]) {
+      hits.length = 0
+      answer = (url) => (url === KEYED ? new Response('<html>', { status }) : Response.json({ result: '0x1' }))
+      expect((await postRpc(post(call('eth_call')), env())).status).toBe(200)
+      expect(hits.map((h) => h.url)).toEqual([KEYED, 'https://rpc.mainnet.chain.robinhood.com'])
+    }
+    answer = () => new Response('<html>', { status: 403 })
+    expect((await postRpc(post(call('eth_call')), env())).status).toBe(502)
+  })
+
+  test('a log range the keyed RPC refuses goes on to the last one', async () => {
+    answer = (url) =>
+      url === KEYED
+        ? new Response('{}', { status: 400 })
+        : url.includes('blockscout')
+          ? Response.json({ result: [] })
+          : new Response('<html>', { status: 403 })
+    expect((await postRpc(post(call('eth_getLogs')), env())).status).toBe(200)
+    expect(hits.length).toBe(3)
+  })
+
   test('refuses foreign origins and never returns the key', async () => {
     expect((await postRpc(post(call('eth_call'), { origin: 'https://evil.example' }), env())).status).toBe(403)
     answer = () => new Response('', { status: 500 })

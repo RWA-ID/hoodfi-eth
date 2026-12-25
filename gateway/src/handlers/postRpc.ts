@@ -233,6 +233,17 @@ export async function postRpc(request: Request, env: Env): Promise<Response> {
       lastStatus = upstream.status
       continue
     }
+    // 401 and 403 are about us, not the call: a dead key, a spent quota (Blockhash), or the
+    // bot challenge the public RPC serves to Workers. Passed on, they broke every site read.
+    if (upstream.status === 401 || upstream.status === 403) {
+      lastStatus = 502
+      continue
+    }
+    // The dedicated RPC answers 400 to a log range over 10,000 blocks. Another may take it.
+    if (readsLogs && url === dedicated && upstream.status === 400) {
+      lastStatus = 502
+      continue
+    }
 
     const headers = new Headers()
     for (const name of SAFE_RESPONSE_HEADERS) {

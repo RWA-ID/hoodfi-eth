@@ -109,6 +109,21 @@ describe('readLogs', () => {
     expect(JSON.parse(data.get('k')!).to).toBe('20999900')
   })
 
+  test('an index a few hours behind recovers on the dedicated RPC while bulk is blocked', async () => {
+    const { source, calls, state } = chain({ latest: 20_000_050n })
+    const { kv, data } = memoryKv()
+    await readLogs(source, kv)
+    calls.bulk.length = 0
+    source.bulk = async () => {
+      throw new Error('403')
+    }
+    state.latest = 20_070_000n
+    const logs = await readLogs(source, kv)
+    expect(calls.tail.length).toBe(8)
+    expect(new Set(blocks(logs)).size).toBe(20_070)
+    expect(JSON.parse(data.get('k')!).to).toBe('20069900')
+  })
+
   test('a failed window throws and leaves the stored index as it was', async () => {
     const { source, state } = chain({ latest: 20_000_050n })
     const { kv, data } = memoryKv()
