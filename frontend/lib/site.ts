@@ -155,13 +155,3 @@ export const WIDGET_DOCS_URL = `${REPO_URL}/tree/main/widget`;
 export const PARTNER_SALES_URL =
   process.env.NEXT_PUBLIC_PARTNER_SALES_URL ??
   "https://ccip.hoodfi-mcp.com/partner";
-
-/**
- * Gateway route serving the donation ledger.
- *
- * Read server-side because a wide `eth_getLogs` needs an archive-capable RPC, and any
- * key reachable from the browser has to be inlined into the bundle to get there.
- */
-export const DONATIONS_URL =
-  process.env.NEXT_PUBLIC_DONATIONS_URL ??
-  "https://hoodfi-gateway.dmpay.workers.dev/donations";

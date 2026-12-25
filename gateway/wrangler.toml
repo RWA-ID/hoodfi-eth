@@ -48,8 +48,6 @@ L2_REGISTRY_ADDRESS = "0xf2bABA012244bdD7445129597350054E1B3aEe5C"
 # HoodfiSites — read to confirm a pinned site was paid for. A plain var, not a
 # secret: it is a public address and the site lists it for anyone to check.
 SITES_ADDRESS = "0x90517237F52caC977398CA1391b3B006bA028c99"
-# Public information, so a plain var — only the RPC URL behind it is secret.
-DONATIONS_DEPLOY_BLOCK = "25698544"
 # HoodfiPartnerRouter and the block it was deployed in, for the sales query. Public
 # addresses, and the deploy block is what keeps a partner's getLogs from scanning the
 # whole chain every time the dashboard loads.
@@ -76,7 +74,8 @@ PARTNER_FROM = "HoodFi Names <partners@hoodfi.name>"
 [triggers]
 crons = ["10 3 * * *", "*/5 * * * *"]
 
-# Event-log indexes: registry transfers, partner sales, donations. See src/logIndex.ts.
+# Event-log indexes: registry transfers, address changes, partner sales. Also holds
+# the final donation ledger, which nothing rebuilds: do not delete that key. See src/logIndex.ts.
 [[kv_namespaces]]
 binding = "LOG_INDEX"
 id = "b046177942e7444988fb28c3ef4d4888"

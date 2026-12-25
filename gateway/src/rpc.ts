@@ -64,7 +64,7 @@ export function robinhoodBulkClient() {
 const PUBLIC_MAINNET_RPC = 'https://ethereum-rpc.publicnode.com'
 
 /**
- * Mainnet client for donation credits and the donation ledger.
+ * Mainnet client for donation credits.
  *
  * Same fallback shape as Robinhood, and for a reason learned the hard way: a dedicated
  * key can stop working without being wrong — an Alchemy app restricted to a browser

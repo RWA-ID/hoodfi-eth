@@ -1,9 +1,8 @@
 import { CenturyRuler } from "./CenturyRuler";
-import { DonationsFeed } from "./DonationsFeed";
 import { DONATIONS_CLOSED, GOAL_YEAR_LABEL, RENEWAL_BLOCK_YEARS } from "@/lib/site";
 
 /**
- * The parent name's funding, live: the century ruler and the donation ledger.
+ * The parent name's funding, live: the century ruler.
  *
  * The ruler is drawn on ink because a lime fill needs a dark ground to read as a
  * measure rather than as a highlight — the same object as the one in the homepage's
@@ -25,16 +24,12 @@ export function Endowment({ as = "h2" }: { as?: "h1" | "h2" }) {
       </p>
       <p className="mt-4 max-w-[56ch] text-sm leading-relaxed text-[var(--dim)]">
         Public donations funded the first years and closed on {DONATIONS_CLOSED}, when
-        ENSv2 retired the controller they renewed through. Their ledger stays here, and
-        every credit it issued still mints a short name free.
+        ENSv2 retired the controller they renewed through. Minting with the credits they
+        earned closed in November 2026.
       </p>
 
       <div className="on-ink mt-11 p-[clamp(24px,4vw,40px)]">
         <CenturyRuler />
-      </div>
-
-      <div className="mt-11">
-        <DonationsFeed />
       </div>
     </>
   );

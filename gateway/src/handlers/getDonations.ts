@@ -1,25 +1,22 @@
-import { type Env } from '../env'
-import { readLogs } from '../logIndex'
-import { donationsSource } from '../logSources'
+import { type Env, envVar } from '../env'
+import { isStored } from '../logIndex'
 
 /**
- * The donation ledger, read from mainnet logs.
+ * The donation ledger, from the KV copy only.
  *
- * This lives on the worker rather than in the browser because a wide `eth_getLogs`
- * needs an archive-capable endpoint, and the only way to give the browser one is to
- * publish the key in the bundle — `NEXT_PUBLIC_*` is inlined at build time. The worker
- * already holds MAINNET_RPC_URL as a secret, so proxying keeps the key private and
- * leaves nothing worth stealing in the client.
+ * Donations closed on 2026-10-27, so the ledger is final: nothing refreshes it and nothing
+ * here reads Ethereum. www.hoodfi.name no longer shows it. The route stays because the
+ * IPFS copy of the site (hoodfi.eth) still does. Do not delete the `logs:donations:` key.
  *
- * Every row still carries its transaction hash, so the feed remains checkable against
- * Etherscan by anyone who doesn't want to take our word for it.
+ * Every row carries its transaction hash, so each can be checked against Etherscan.
  */
 export async function getDonations(env: Env): Promise<Response> {
   try {
-    // From the KV index plus the blocks since. See ../logIndex.ts.
-    const logs = await readLogs(donationsSource(env), env.LOG_INDEX)
+    const key = `logs:donations:${envVar('DONATIONS_ADDRESS', env).toLowerCase()}:v1`
+    const index = await env.LOG_INDEX?.get(key, 'json')
+    if (!isStored(index)) throw new Error('donation ledger missing from KV')
 
-    const donations = logs.map((log) => ({
+    const donations = index.logs.map((log) => ({
       donor: log.a.donor,
       numYears: log.a.numYears,
       ethPaid: log.a.ethPaid,
@@ -27,25 +24,13 @@ export async function getDonations(env: Env): Promise<Response> {
       txHash: log.tx,
       blockNumber: log.b,
     }))
-
     return Response.json(
       { donations },
-      {
-        headers: {
-          // Short enough that a fresh donation shows up quickly, long enough that the
-          // feed's 60s client poll doesn't bill an archive query every time.
-          'Cache-Control': 'public, max-age=30, s-maxage=30',
-        },
-      }
+      { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' } }
     )
   } catch (error) {
-    // Never an empty array on failure. An empty ledger and an unreachable one look
-    // identical to the client, and "no donations yet" is the more believable lie —
-    // which is exactly how this went unnoticed in the first place.
-    console.error('donations getLogs failed:', error)
-    return Response.json(
-      { message: 'Could not read donation logs from mainnet' },
-      { status: 502 }
-    )
+    // Never an empty array on failure: an unreadable ledger must not look like an empty one.
+    console.error('donation ledger read failed:', error)
+    return Response.json({ message: 'Could not read the donation ledger' }, { status: 502 })
   }
 }

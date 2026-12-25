@@ -68,8 +68,7 @@ app.get('/site-card/:path', async (c) => getSiteCard(c.req.param('path'), c.req.
 // name's owner, never by trusting the caller.
 app.post('/avatar/:label', async (c) => postAvatar(c.req.param('label'), c.req.raw, c.env))
 
-// Donation ledger. Proxied because a wide eth_getLogs needs an archive endpoint, and
-// the browser can only be given one by publishing the key in the bundle.
+// Donation ledger, final since 2026-10-27 and served from KV. Kept for the IPFS copy of the site.
 app.get('/donations', async (c) => getDonations(c.env))
 
 // A partner's own sales, for the dashboard. Proxied for the same archive reason, plus

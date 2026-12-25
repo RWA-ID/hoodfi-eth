@@ -2,7 +2,7 @@ import { type Address, parseAbiItem } from 'viem'
 
 import { type Env, envVar, envVarOptional } from './env'
 import { type LogSource, type StoredLog, readLogs } from './logIndex'
-import { mainnetClient, robinhoodBulkClient, robinhoodClient } from './rpc'
+import { robinhoodBulkClient, robinhoodClient } from './rpc'
 
 /** Alchemy's PAYG eth_getLogs cap from 2027-02-01. */
 const DEDICATED_WINDOW = 10_000n
@@ -13,8 +13,6 @@ const ROBINHOOD_PUBLIC_WINDOW = 9_000_000n
 const REGISTRY_DEPLOY_BLOCK = 15164296n
 /** HoodfiPartnerRouter deploy block: nothing before it can hold a sale. */
 const PARTNER_ROUTER_DEPLOY_BLOCK = 68081151n
-/** HoodfiDonations v2 deploy block: nothing before it can hold a donation. */
-const DONATIONS_DEPLOY_BLOCK = 25698544n
 
 const transferEvent = parseAbiItem(
   'event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)'
@@ -24,9 +22,6 @@ const addressChangedEvent = parseAbiItem(
 )
 const registrationEvent = parseAbiItem(
   'event PartnerRegistration(address indexed partner, address indexed buyer, bytes32 indexed node, string label, uint256 pricePaid, uint256 baseFee, uint256 partnerShare, uint256 platformCut)'
-)
-const donatedEvent = parseAbiItem(
-  'event Donated(address indexed donor, uint256 numYears, uint256 ethPaid, uint256 newExpiry, uint256 creditsTotal, uint256 totalYears)'
 )
 
 type Log = { blockNumber: bigint | null; logIndex: number | null; transactionHash: string | null }
@@ -114,39 +109,12 @@ export function partnerSalesSource(env: Env): LogSource | null {
   }
 }
 
-/** Every donation on mainnet. Public mainnet RPCs refuse old logs, so bulk is the dedicated RPC too. */
-export function donationsSource(env: Env): LogSource {
-  const address = envVar('DONATIONS_ADDRESS', env) as Address
-  const configured = envVarOptional('DONATIONS_DEPLOY_BLOCK', env)
-  const client = mainnetClient(env)
-  const read = async (fromBlock: bigint, toBlock: bigint) =>
-    (await client.getLogs({ address, event: donatedEvent, fromBlock, toBlock })).map((l) =>
-      stored(l, {
-        donor: l.args.donor ?? '',
-        numYears: String(l.args.numYears ?? 0n),
-        ethPaid: String(l.args.ethPaid ?? 0n),
-        totalYears: String(l.args.totalYears ?? 0n),
-      })
-    )
-  return {
-    key: `logs:donations:${address.toLowerCase()}:v1`,
-    fromBlock: configured ? BigInt(configured) : DONATIONS_DEPLOY_BLOCK,
-    confirmations: 64n,
-    latest: () => client.getBlockNumber(),
-    tail: read,
-    tailWindow: DEDICATED_WINDOW,
-    bulk: read,
-    bulkWindow: DEDICATED_WINDOW,
-  }
-}
-
 /** Cron: top up every index. One failing doesn't stop the others; each is logged. */
 export async function refreshLogIndexes(env: Env): Promise<Record<string, string>> {
   const sources: [string, () => LogSource | null][] = [
     ['transfers', () => transfersSource(env)],
     ['address-changes', () => addressChangesSource(env)],
     ['partner-sales', () => partnerSalesSource(env)],
-    ['donations', () => donationsSource(env)],
   ]
   const out: Record<string, string> = {}
   for (const [name, make] of sources) {

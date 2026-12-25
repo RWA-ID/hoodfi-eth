@@ -529,7 +529,7 @@ Resolution design notes:
 | `gateway/src/ccip-read/query.ts` | Separates "the chain answered no" from "we couldn't reach the chain"; only the first is ever signed |
 | `gateway/src/handlers/getVoucher.ts` | Reads `shortCredits` on L1, signs the voucher the registrar accepts |
 | `gateway/src/handlers/getSharePage.ts` · `getNameCard.ts` | Per-name OG tags, and the 1200×630 card they point at (satori) |
-| `gateway/src/handlers/getDonations.ts` | The donation ledger, read with the private archive RPC |
+| `gateway/src/handlers/getDonations.ts` | The final donation ledger, served from KV |
 | `gateway/src/handlers/postSite.ts` | Pins a rendered site on an owner signature, confirms it against `isPaid`, and sweeps unpaid pins nightly. Writes nothing back to Pinata — the chain already answers whether a site was paid for |
 | `gateway/src/handlers/postPartner.ts` | Partner enquiries → one email via Resend. Delivers only to the fixed `PARTNER_NOTIFY_TO`; a caller-chosen recipient would make a public endpoint an open relay |
 | `frontend/` | Next.js 16 static export → hosted + IPFS |

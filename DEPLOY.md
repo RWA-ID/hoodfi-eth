@@ -123,7 +123,6 @@ NEXT_PUBLIC_USDC_ADDRESS=0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168
 NEXT_PUBLIC_L2_DEPLOY_BLOCK=15164296
 NEXT_PUBLIC_VOUCHER_URL=https://hoodfi-gateway.dmpay.workers.dev/voucher
 NEXT_PUBLIC_ANALYTICS_URL=https://hoodfi-gateway.dmpay.workers.dev/e
-NEXT_PUBLIC_DONATIONS_URL=https://hoodfi-gateway.dmpay.workers.dev/donations
 NEXT_PUBLIC_AVATAR_UPLOAD_URL=https://hoodfi-gateway.dmpay.workers.dev/avatar
 NEXT_PUBLIC_CANONICAL_URL=https://hoodfi.name
 NEXT_PUBLIC_ALCHEMY_API_KEY=            # optional — see below
